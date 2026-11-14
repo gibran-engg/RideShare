@@ -20,7 +20,7 @@ type AnyError = Error & { status?: number; statusCode?: number; expose?: boolean
 
 /**
  * One error format for /api/v1: { error: { code, message, details? } }.
- * The legacy /api alias (used by the current mobile app) keeps { error: "message" }.
+ * The legacy /api alias (kept for older clients) keeps { error: "message" }.
  * Unexpected errors are logged and never leak their message.
  */
 export function errorHandler(err: AnyError, req: Request, res: Response, next: NextFunction): void {

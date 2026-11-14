@@ -8,7 +8,7 @@ import type { Json } from "./helpers/app.ts";
 import { Client } from "./helpers/client.ts";
 
 /**
- * End-to-end journeys through the legacy /api paths, which the current mobile app uses.
+ * End-to-end journeys through the legacy /api paths, which older clients use.
  * (tests/api-v1.test.ts covers the versioned API.)
  */
 

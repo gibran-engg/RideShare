@@ -85,7 +85,7 @@ test("identity linking: same provider subject returns the same user, verified em
     const email = `link-${Date.now()}@example.test`;
     const first = users.findOrCreateFromIdentity({ provider: "google", subject: "g-1" + email, email, emailVerified: true });
     const again = users.findOrCreateFromIdentity({ provider: "google", subject: "g-1" + email, email, emailVerified: true });
-    const other = users.findOrCreateFromIdentity({ provider: "apple", subject: "a-1" + email, email, emailVerified: true });
+    const other = users.findOrCreateFromIdentity({ provider: "other-idp", subject: "o-1" + email, email, emailVerified: true });
     assert.equal(first.isNew, true);
     assert.equal(again.isNew, false);
     assert.equal(again.user.id, first.user.id);

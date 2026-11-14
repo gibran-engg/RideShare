@@ -1,7 +1,7 @@
 /**
  * Starts every service in one terminal:
- *   API for the mobile app (3000), Admin app (3002) and, in development, the dev OAuth provider (4000).
- * The Expo app is started separately: cd mobile && npm start
+ *   API (3000), Admin app (3002) and, in development, the dev OAuth provider (4000).
+ * The web app is started separately: cd ../frontend && npm run dev
  */
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -82,6 +82,6 @@ setTimeout(() => {
     Admin app         ${config.urls.admin}
     ${config.oauth.mock.enabled ? `Dev OAuth         ${config.urls.mockOAuth}` : ""}
   Sign-in: ${config.identity.provider === "auth0" ? `Auth0 (${config.identity.issuer})` : "Dev sign-in (set AUTH0_* in .env for Auth0)"}
-  Android app: install the APK (phone on the same Wi-Fi as ${config.devHost}), or cd mobile && npm run web
+  Web app: cd ../frontend && npm run dev, then open ${config.urls.web}
 `);
 }, 800);

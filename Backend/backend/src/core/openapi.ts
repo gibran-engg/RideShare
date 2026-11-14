@@ -34,7 +34,7 @@ export function openApiDocument() {
                 title: "RideShare API",
                 version: "1.0.0",
                 description:
-                    "JSON API for the RideShare web and mobile apps. Errors always look like `{ error: { code, message, details? } }`. " +
+                    "JSON API for the RideShare web app. Errors always look like `{ error: { code, message, details? } }`. " +
                     "POSTs that create things accept an `Idempotency-Key` header; retries with the same key return the original response."
             },
             servers: [{ url: "/api/v1" }]

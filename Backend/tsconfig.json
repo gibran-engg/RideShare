@@ -19,5 +19,5 @@
         "skipLibCheck": true
     },
     "include": ["lib", "services", "db", "backend", "apps/admin", "mock-oauth", "scripts", "tests"],
-    "exclude": ["node_modules", "mobile", "**/node_modules"]
+    "exclude": ["node_modules", "**/node_modules"]
 }

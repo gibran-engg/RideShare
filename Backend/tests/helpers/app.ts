@@ -6,7 +6,7 @@ import * as users from "../../services/users/service.ts";
 
 // 1x1 PNG
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
-// The Android app's redirect URI (registered in Auth0 as an Allowed Callback URL).
+// The app's redirect URI (registered with the dev provider like an Auth0 Allowed Callback URL).
 export const APP_REDIRECT = "rideshare://auth";
 
 export const GHATKOPAR = { lat: 19.0863, lng: 72.9081, name: "Ghatkopar Station" };
@@ -67,7 +67,7 @@ export function tokenRequest(params: Record<string, string>): Promise<Response> 
     });
 }
 
-/** What the Android app does: Authorization Code + PKCE with the dev provider (standing in for Auth0). */
+/** What the web app does: Authorization Code + PKCE with the dev provider (standing in for Auth0). */
 export async function appTokens(email: string, options: { audience?: string } = {}): Promise<AppTokens> {
     const { code, verifier } = await authorizeCode(email, options);
     const res = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: APP_REDIRECT, code_verifier: verifier });
@@ -80,7 +80,7 @@ export function jwtPayload(token: string): Json {
     return JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString());
 }
 
-/** Talks to the API the way the apps do. `prefix` is /api (legacy, mobile) or /api/v1. */
+/** Talks to the API the way the apps do. `prefix` is /api (legacy) or /api/v1. */
 export class App {
     token: string | null = null;
     refreshToken: string | null = null;

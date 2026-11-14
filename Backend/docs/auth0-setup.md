@@ -9,14 +9,14 @@ About 20 minutes, all in the Auth0 dashboard. You need a free account at <https:
 ## How it fits together
 
 ```
-Android app ──(1) Authorization Code + PKCE──► Auth0 login page
-            ◄─(2) rideshare://auth?code=…───── Auth0
-            ──(3) code + PKCE verifier ──────► Auth0 /oauth/token
-            ◄──── access token (JWT), refresh token
-            ──(4) Authorization: Bearer <JWT> ──► RideShare API
-                                                  checks: RS256 signature (Auth0's public keys, JWKS)
-                                                          iss = your tenant, aud = your API, exp
-                                                  roles from the "https://rideshare.app/roles" claim
+Web app ──(1) Authorization Code + PKCE──► Auth0 login page
+        ◄─(2) http://localhost:5173/auth?code=…── Auth0
+        ──(3) code + PKCE verifier ──────► Auth0 /oauth/token
+        ◄──── access token (JWT), refresh token
+        ──(4) Authorization: Bearer <JWT> ──► RideShare API
+                                              checks: RS256 signature (Auth0's public keys, JWKS)
+                                                      iss = your tenant, aud = your API, exp
+                                              roles from the "https://rideshare.app/roles" claim
 Admin website ── Authorization Code + PKCE (server side, client secret) ──► Auth0
                ID token (JWT) must contain the "admin" role
 ```
@@ -46,7 +46,7 @@ Your **domain** is shown at the top left, e.g. `rideshare-dev.us.auth0.com`.
 Then open the API's **Settings**, turn on **Allow Offline Access** (so the app gets refresh
 tokens) and **Save**.
 
-## 3. Register the Android app
+## 3. Register the web app
 
 **Applications → Applications → + Create Application** → name `RideShare App`, type **Native**.
 
@@ -54,13 +54,13 @@ In its **Settings**:
 
 | Field | Value |
 |---|---|
-| Allowed Callback URLs | `rideshare://auth, http://localhost:5173/auth` |
+| Allowed Callback URLs | `http://localhost:5173/auth` |
 | Allowed Web Origins | `http://localhost:5173` |
 | Allowed Origins (CORS) | `http://localhost:5173` |
 | Refresh Token Rotation | **Allow Refresh Token Rotation** on |
 
-(`http://localhost:5173` is the browser version of the same app, used for demos.) **Save**, then
-copy the **Client ID**.
+(`http://localhost:5173` is where the web app runs in development.) **Save**, then copy the
+**Client ID**.
 
 ## 4. Register the admin website
 
@@ -124,21 +124,22 @@ AUTH0_ADMIN_CLIENT_SECRET=<RideShare Admin client secret>
 ```
 
 Restart `npm run dev`. It now prints `Sign-in: Auth0 (https://rideshare-dev.us.auth0.com/)` and
-no longer starts the Dev sign-in. The app needs no rebuild: it reads these settings from
-`/api/config`.
+no longer starts the Dev sign-in. The web app needs no extra settings: it reads these from
+`/api/v1/config`.
 
 ## 9. Try it
 
 1. **Admin**: open <http://localhost:3002> → *Continue with Auth0* → sign in as the admin user.
    The rider user is refused ("doesn't have the admin role").
-2. **Rider**: in the Android app (or `cd mobile && npm run web`), tap *Sign in or sign up* and
-   sign in as the rider user. Onboarding skips the "ride or drive" choice because the token says
-   `rider`; enter a name and phone number, then the SMS code (printed in the `npm run dev` terminal).
-3. **Driver**: sign in as the driver user (second phone, or a second browser tab). Add the licence,
-   vehicle and RC photos. In the admin website, approve the driver under *Drivers*.
+2. **Rider**: open the web app at <http://localhost:5173> (`cd ../frontend && npm run dev`), click
+   *Sign in with email* and sign in as the rider user. Onboarding skips the "ride or drive" choice
+   because the token says `rider`; enter a name and phone number, then the SMS code (printed in the
+   `npm run dev` terminal).
+3. **Driver**: sign in as the driver user in a second browser tab. Add the licence, vehicle and
+   insurance details and photos. In the admin website, approve the driver under *Drivers*.
 4. Book a ride as the rider, accept it as the driver.
 
-To look inside a token: copy one from the app's network requests and paste it into
+To look inside a token: copy one from the browser's network tab and paste it into
 <https://jwt.io>. Only do this with development tokens.
 
 ## Optional: "Continue with Google"

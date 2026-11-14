@@ -1,4 +1,4 @@
-# RideShare (uber-video-run)
+# RideShare
 
 A ride-hailing app for Indian cities: riders book bikes, autos and cars; drivers get verified and accept rides nearby.
 
@@ -66,4 +66,6 @@ cd Backend
 npm run check
 ```
 
-This type-checks, lints and runs the 52 tests with an 80% coverage gate. In `frontend/`, run `npm run lint` and `npm run build`.
+This type-checks, lints and runs the tests with an 80% coverage gate. In `frontend/`, run `npm run lint` and `npm run build`.
+
+To run a live demo, follow [`Backend/DEMO.md`](Backend/DEMO.md).

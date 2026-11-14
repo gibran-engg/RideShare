@@ -1,14 +1,14 @@
 # Running a RideShare demo
 
-This guide sets up a live demo from scratch and walks through it. Plan **15 minutes** for setup the first time, **5 minutes** before each demo, and **about 12 minutes** for the demo itself.
+This guide sets up a live demo of the web app from scratch and walks through it. Plan **10 minutes** for setup the first time, **2 minutes** before each demo, and **about 12 minutes** for the demo itself.
 
 You'll show four things:
-1. **Sign-in and onboarding:** a new driver signs up on the phone and is approved by an admin.
-2. **A full ride:** a rider books on the dark map, a driver accepts, the trip starts with an OTP and completes.
-3. **The admin console:** every user's rides, trips, payments and activity timeline; payments and refunds; SMS and audit logs.
+1. **Onboarding:** a new driver signs up and is approved by an admin.
+2. **A full ride:** a rider books, a driver accepts, the trip starts with an OTP and completes.
+3. **The admin console:** every user's rides, payments and activity timeline; refunds; SMS and audit logs.
 4. **The API:** interactive documentation of every endpoint.
 
-> **Run every command from the project folder `D:\RideShare`**, not from `mobile\`, unless a step says otherwise. The commands below work in PowerShell (the VS Code terminal) and in bash.
+> The project has two folders: `Backend/` (API, admin site, dev sign-in) and `frontend/` (the web app). Run backend commands from `Backend/` and frontend commands from `frontend/`. The commands work in PowerShell and in bash.
 
 ---
 
@@ -16,144 +16,101 @@ You'll show four things:
 
 | Item | Notes |
 |---|---|
-| A Windows/Mac PC with **Node.js 22.18 or newer** (24 recommended) | Check with `node -v`. The backend is TypeScript that Node runs directly, so older versions won't start it. |
-| **One or two phones** (iPhone or Android) with **Expo Go** installed | Free on the App Store / Play Store. Two phones make the ride smoother (rider + driver); one works too, see [Single-phone demo](#single-phone-demo). **No phone?** Run the app in the browser instead, see [3.5](#35-or-run-it-in-the-browser-no-phone-needed). |
-| PC and phone(s) on the **same Wi-Fi** | Guest networks and mobile hotspots often block devices from seeing each other. |
-| **Internet access** | Map tiles, place search and routes come from online map services. |
-| About **1 GB free** on the drive holding the project | The npm cache is set to `D:\.npm-cache`. |
+| **Node.js 22.18 or newer** (24 recommended) | Check with `node -v`. The backend is TypeScript that Node runs directly, so older versions won't start it. |
+| A desktop browser (Chrome or Edge) | The demo runs in the browser at phone width. No phone or app install is needed. |
+| **Internet access** | Map tiles, place search and routes come from online map services (Ola Maps with a key, OpenStreetMap without). |
 
-Google/Apple sign-in is **not** needed; the demo uses **Dev sign-in**. See [Optional: Google sign-in](#optional-google-sign-in).
+Auth0 is **not** needed for the demo: until `AUTH0_*` is set in `Backend/.env`, the sign-in buttons open a local **dev sign-in** where you pick a test account. See [Optional: real Auth0 sign-in](#optional-real-auth0-sign-in).
 
 ---
 
 ## 2. One-time setup
 
-Open a terminal in `D:\RideShare`.
-
-**1. Install the server packages:**
+**1. Install the backend packages** (from `Backend/`):
 
 ```bash
+cd Backend
 npm install
 ```
 
-**2. Install the mobile app packages** (two separate commands; PowerShell 5 doesn't support `&&`):
+**2. Install the web app packages** (from the project root):
 
 ```bash
-cd mobile
-```
-
-```bash
+cd ../frontend
 npm install
 ```
 
-Then go back to the project folder:
+**3. Optional settings files.** Every backend value has a development default, so this is only needed for map keys or real Auth0 sign-in:
+
+- `Backend/.env`: copy `Backend/.env.example` to `Backend/.env`. `OLA_MAPS_API_KEY` gives better place search and routes.
+- `frontend/.env`: copy `frontend/.env.example` to `frontend/.env`. `VITE_OLA_MAPS_API_KEY` gives the map tiles.
+
+Without keys the app falls back to OpenStreetMap: it works, but place search is slower (the public server allows about one request per second).
+
+**4. Check everything works** (from `Backend/`). This type-checks, lints and runs the tests; it should end with `fail 0`:
 
 ```bash
-cd ..
-```
-
-**3. Create your settings file.** Everything has a development default, so this is only needed for Google sign-in or the map key:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-(bash: `cp .env.example .env`)
-
-**4. Check everything works.** This type-checks, lints and runs the tests; it should end with `pass 35` and `fail 0`:
-
-```bash
+cd ../Backend
 npm run check
 ```
 
 ---
 
-## 3. Before every demo (5 minutes)
+## 3. Before every demo (2 minutes)
 
 ### 3.1 Start from clean demo data
 
-Stop `npm run dev` if it's running (**Ctrl+C**), then:
+Stop `npm run dev` if it's running (**Ctrl+C**), then from `Backend/`:
 
 ```bash
 npm run db:reset
 ```
 
-This deletes the local database and uploaded documents, then loads the demo accounts:
+This deletes the local database and uploaded documents, then loads the demo accounts. **Do this before every demo.** Rehearsals leave behind rides and drivers that otherwise show up on the next run.
 
 | Account | What it is |
 |---|---|
-| `rider@example.test` | **Asha Rider**: ready to book, with **4 past rides** (cash paid, card paid, UPI awaiting payment, one cancelled) |
+| `rider@example.test` | **Asha Rider**: ready to book, with Home and Work saved and **4 past rides** (cash paid, card paid, UPI awaiting payment, one cancelled) |
 | `driver@example.test` | **Ravi Driver**: approved **car** driver near Ghatkopar, who made those trips |
 | `pending.driver@example.test` | **Priya Pending**: driver waiting for approval |
-| `newdriver@example.test`, `newrider@example.test` | Fresh accounts for showing onboarding (created on first sign-in) |
-| `admin@example.test` | **Platform Admin** for the admin app (from `ADMIN_EMAILS`) |
+| `newdriver@example.test`, `newrider@example.test` | **Neha Newdriver** and **Kabir Newrider**: fresh accounts for showing onboarding (created on first sign-in) |
+| `admin@example.test` | **Platform Admin** for the admin site |
 
-### 3.2 Start the servers (terminal 1)
+### 3.2 Start the servers
+
+**Terminal 1** (from `Backend/`): the API, the admin site and the dev sign-in.
 
 ```bash
 npm run dev
 ```
 
-Wait for all three lines:
+Wait until the API, admin and dev sign-in lines say they're running (API on port 3000, admin on 3002, dev sign-in on 4000). **Leave this terminal open**: SMS codes and the trip OTP are printed here.
 
-```
-[admin] RideShare Admin app running at http://localhost:3002
-[oauth] Mock OAuth provider (dev only) running at http://192.168.x.x:4000
-[api  ] RideShare API running at http://192.168.x.x:3000 (live updates on /ws, docs at http://192.168.x.x:3000/docs)
-```
-
-Write down the `192.168.x.x` address; it's your PC's Wi-Fi IP. **Leave this terminal open**: OTP codes and SMS messages are printed here.
-
-### 3.3 Start the mobile app server (terminal 2)
-
-Open a second terminal, then:
+**Terminal 2** (from `frontend/`): the web app.
 
 ```bash
-cd mobile
+npm run dev
 ```
 
-```bash
-npm start
-```
+### 3.3 Open the app
 
-A QR code appears.
-
-### 3.4 Open the app on the phone(s)
-
-- **iPhone:** open the Camera, point it at the QR code and tap the Expo Go banner.
-- **Android:** open Expo Go → **Scan QR code**.
-- If scanning fails: in Expo Go choose **Enter URL manually** and type `exp://192.168.x.x:8081`.
-
-The first load takes 30–60 seconds. You should see the **rideshare** welcome screen over a dark map.
+Open **http://localhost:5173** (exactly this address; sign-in returns there). You should see the **RideShare** welcome screen.
 
 **Quick checks:**
-- [ ] On the phone's browser, `http://192.168.x.x:3000/api/v1/health` shows `"status":"ok"`
-- [ ] On the PC, http://localhost:3002 shows the Admin sign-in page
-- [ ] On the PC, http://localhost:3000/docs shows the API documentation
-- [ ] The welcome screen shows **Continue with Google**, **Continue with Apple** ("not set up") and **Dev sign-in**
-- [ ] Location permission is allowed for Expo Go on the phone(s)
+- [ ] http://localhost:3000/api/v1/health shows `"status":"ok"`
+- [ ] http://localhost:3002 shows the Admin console sign-in page
+- [ ] http://localhost:3000/docs shows the API documentation
+- [ ] The welcome screen shows **Continue with Google**, **Sign in with email** and an amber "Development mode" note
+- [ ] The browser's location permission is allowed for localhost (see the next section)
 
-> **Map tiles:** the map uses MapTiler when `MAPTILER_KEY` is set in `D:\RideShare\.env` (free key at https://cloud.maptiler.com). Without it, the map shows an **"API KEY REQUIRED"** watermark instead of streets.
+### 3.4 Two roles, two tabs
 
-### 3.5 Or: run it in the browser (no phone needed)
+**Each browser tab has its own sign-in.** Use one tab for the rider and a second tab for the driver; a normal window plus a private window also works. A reload keeps you signed in; closing the tab signs you out.
 
-Instead of 3.3 and 3.4, start the app for the browser in terminal 2:
-
-```bash
-cd mobile
-```
-
-```bash
-npm run web
-```
-
-It opens **http://localhost:5173**, with the app as a phone-sized column in the middle of the window. The same server also shows the QR code, so phones can join at the same time.
-
-- **Each browser tab has its own sign-in.** Use one tab for the rider and a second tab for the driver. A reload keeps you signed in; closing the tab signs you out.
-- **Use `localhost:5173` exactly** (not `127.0.0.1` or the Wi-Fi IP): sign-in always returns there.
-- **Location:** allow it when the browser asks. If it's blocked or unavailable, rider and driver both start at Ghatkopar, so they still match.
-- **Documents:** the licence and RC buttons open a file picker (JPEG or PNG).
-- **Navigate** opens OpenStreetMap directions in a new tab. **Call** buttons only work on a phone.
+**Location matters for matching.** A driver only sees requests within **12 km** of their position.
+- If the browser shares your real location, the driver is placed there. Then pick a pickup within 12 km of where the driver tab is.
+- If location is blocked or unavailable, the driver tab uses a demo position at **Ghatkopar Station, Mumbai**, and shows an amber note saying so. The rider then sets the pickup by search ("Set your pickup"). **Choose a pickup within 12 km of Ghatkopar** (for example Ghatkopar Station, Vidyavihar or Powai), or the driver won't see the request.
+- The simplest reliable demo: block location in both tabs and use Ghatkopar-area places.
 
 ---
 
@@ -161,63 +118,61 @@ It opens **http://localhost:5173**, with the app as a phone-sized column in the 
 
 ### Part A: Driver onboarding (about 3 minutes)
 
-*Shows: OAuth sign-in, phone verification, document upload, admin approval, live updates.*
+*Shows: sign-in, phone verification, document upload, admin approval, live updates.*
 
-**On the phone:**
-1. Tap **Dev sign-in**. A sign-in page opens inside the app; this is the real OAuth flow, with a local provider standing in for Google.
+**Driver tab:**
+1. On the welcome screen, click **Sign in with email**. The dev sign-in page opens; this is the real OAuth flow (with PKCE), with a local provider standing in for Auth0.
 2. Pick **Neha Newdriver** (`newdriver@example.test`).
-3. Choose **I want to drive**, check the name, enter any 10-digit mobile number, tap **Continue**.
-4. The verify screen shows the 6-digit code (development only; it's also in terminal 1). Enter it and tap **Verify**.
-5. Fill in the licence and vehicle:
-   - Licence number: `MH04 20200098765`
-   - Vehicle type: **Car** (so the rider's car bookings can reach this driver)
-   - Make `Hyundai`, model `Aura`, registration `MH 04 XY 4321`, colour `Grey`
-6. Tap **Driving licence** → **Take photo** (any card or piece of paper works), then the same for **Vehicle RC**.
-7. Tap **Submit for review**. The screen says *"We're checking your documents"*. **Leave it open.**
+3. Choose **Drive**, check the name, enter any 10-digit mobile number and click **Continue**.
+4. The next screen shows the 6-digit code in an amber "Development" note (it's also in terminal 1). Enter it and click **Verify**.
+5. Fill in **Your licence and vehicle**:
+   - Licence number `MH04 20200098765`, valid until any future date
+   - Vehicle type **Car** (so the rider's car bookings can reach this driver)
+   - Make `Hyundai`, model `Aura`, year `2022`, colour `Grey`, registration `MH 04 XY 4321`
+   - Insurance valid until any future date
+   - Upload a JPG, PNG or PDF for the licence, the RC and the insurance certificate (any small image works)
+6. Click **Submit for approval**. The screen says *"We're checking your documents"*. **Leave it open.**
 
-**On the PC (Admin app):**
-1. Open http://localhost:3002 → **Dev sign-in** → **Platform Admin**.
+**Admin tab** (http://localhost:3002):
+1. Click the sign-in button, then pick **Platform Admin**.
 2. Click **Verification**. Neha is listed next to *Priya Pending*.
-3. Click **Review**. Point out the uploaded photos and details.
+3. Open Neha's entry. Point out the uploaded documents and details.
 4. Click **Approve driver** and confirm.
 
-**Back on the phone:** within a few seconds the waiting screen **changes by itself** to the driver map. That's the live update over the WebSocket.
+**Back in the driver tab:** within a few seconds the waiting screen **changes by itself** to the driver map. That's the live update over the WebSocket.
 
-> Optional: on *Priya Pending*, use **Request changes** with a reason to show the rejection path. The SMS appears in terminal 1 and in **SMS log**.
+> Optional: on *Priya Pending*, use **Request changes** with a reason to show the rejection path. The SMS appears in terminal 1 and in the admin **SMS log**.
 
 ### Part B: A full ride (about 5 minutes)
 
-*Shows: the map, place search, upfront fares, live matching, the OTP check and trip completion.*
+*Shows: the map, place search, upfront fares, live matching, the OTP check, chat and trip completion.*
 
-Phone 1 = rider, phone 2 = driver. (One phone? See [Single-phone demo](#single-phone-demo).)
+**Driver tab:**
+1. Use Neha from Part A, or sign out (menu, top left, then **Sign out**) and sign in with **Ravi Driver** (`driver@example.test`).
+2. Click **Go online**. The button changes to *You're online · Go offline*.
 
-**Driver phone:**
-1. Use Neha from Part A, or sign out and sign in with **Ravi Driver** (`driver@example.test`).
-2. Tap **Go online**. The pill at the top says **Online**, and the driver's GPS position is now shared.
+**Rider tab:**
+1. Click **Sign in with email**, then **Asha Rider** (`rider@example.test`).
+2. If location is off, tap the pickup row and search for a place near Ghatkopar. Otherwise the pickup is filled in for you.
+3. Tap **Where are you going?** and search a nearby place (for example `Powai`), or tap **Home** / **Work** under the pickup box.
+4. The route is drawn and **Choose a ride** shows fares and trip times for **Bike, Auto and Car**. Tap **How is this calculated?** to show the fare breakdown.
+5. Select **Car**, pick a payment method (**Cash**, **UPI** or **Card**) and click **Book Car · ₹…**. The screen shows *Finding your driver…*.
 
-**Rider phone:**
-1. Tap **Dev sign-in** → **Asha Rider** (`rider@example.test`).
-2. The map centres on your location, and the pickup is filled in automatically.
-3. Tap **Search destination** and type a nearby place (for example `Phoenix Marketcity`, or any landmark a few km away). Pick a result.
-   - Or tap **Choose on map**, move the map under the pin and tap **Confirm location**.
-4. The **white route** is drawn, with prices and ETAs for **Bike, Auto and Car**.
-5. Select **Car** and tap **Request Car · ₹…**. The screen shows *Finding a driver*.
+**Driver tab:** the request appears under **Ride requests near you**, with the fare, distance to pickup and trip distance. Click **Accept**.
 
-**Driver phone:** the request **pops up straight away**, with the fare, distance to pickup and route. Tap **Accept**.
+**Rider tab:** the driver's name, vehicle and number plate appear, and the car shows on the map. **Chat**, **Share trip** and **SOS** buttons are available.
 
-**Rider phone:** the driver's name, vehicle and number plate appear, the **car marker** shows on the map, and a **4-digit OTP** is displayed.
+**Driver tab:**
+1. Optionally click **Navigate**, which opens directions in a new tab.
+2. Click **I've arrived at pickup**. The rider's screen changes to *has arrived* and shows the **4-digit trip OTP**.
+3. Ask the rider for the OTP. First type a **wrong code** to show it's refused, then the right one, and click **Start trip**.
+4. Click **Complete trip at …**.
 
-**Driver phone:**
-1. Optionally tap **Navigate**, which opens Apple/Google Maps to the pickup. Come back to the app.
-2. Tap **I've arrived**. The rider's screen updates to *Driver has arrived*.
-3. Ask the rider for the OTP. First type a **wrong code** to show it's refused, then the right one, and tap **Start trip**.
-4. Tap **Complete trip**.
+**Rider tab:** after completion, rate the driver (stars, tags, comment). For a **Card** or **UPI** ride, **Pay now** opens the test-mode checkout page (no real money). Open the menu, then **Your rides**: the new ride is at the top, above Asha's 4 earlier rides, and its receipt is a click away.
 
-**Rider phone:** shows *You've arrived · ₹…*. Tap **Done**, then open **⏱ (history)**: the new ride is at the top, above Asha's 4 earlier rides.
+**Driver tab:** the stats card (**Today**, **Trips today**, **Hours online**, **Rating**) now includes the fare.
 
-**Driver phone:** today's earnings now include the fare.
-
-> Rides booked on the phone are paid in **cash**, marked paid when the trip completes. Card/UPI checkout is in the API and comes to the apps with the web app; Asha's seeded rides show how those look in the admin console.
+> Also worth showing: **Chat** between the two tabs (numbers are never shared), **Share trip** (the link opens a live tracking page that works without signing in), and **SOS** (it alerts support; the admin sees it on the ride's page).
 
 ### Part C: Admin console (about 3 minutes)
 
@@ -226,12 +181,12 @@ On http://localhost:3002:
 2. **Users** → click **Asha Rider**. Her page has tabs:
    - **Rides taken:** every ride, including the one you just did, with fare, payment method and status.
    - **Payments:** cash and card paid, UPI *awaiting payment*.
-   - **Activity:** her timeline: sign-ins (with IP and device), ride requested, accepted, started, completed, payment received.
+   - **Activity:** her timeline: ride requested, accepted, started, completed, payment received.
 3. Go back to **Users** → **Ravi Driver** (or Neha) → **Trips made**: the driver's side of the same rides, with earnings.
-4. **Payments:** totals received / awaiting / refunded and every payment. Click a **card** payment's ride → **Refund payment** with a reason. The status changes to *Refunded*, and a *Payment refunded* entry appears on Asha's **Activity** tab.
+4. **Payments:** totals received, awaiting and refunded, and every payment. Open a **card** payment's ride and click **Refund payment** with a reason. The status changes to *Refunded*.
 5. **Rides:** open the ride you just did and show each step with its timestamp.
 6. **SMS log:** every message the platform sent.
-7. **Users:** **Suspend** Asha and confirm. Her phone app signs out immediately. **Reinstate** her afterwards.
+7. **Users:** **Suspend user** on Asha and confirm. Her next request is refused with an "account suspended" error, and her live updates stop. **Reinstate user** afterwards.
 8. **Audit:** the approval, refund and suspension are recorded with who did them.
 
 ### Part D: The API (about 1 minute, optional)
@@ -245,49 +200,26 @@ Try **GET /health** with **Try it out** → **Execute**.
 
 ---
 
-## Single-phone demo
+## Known limitations (say these out loud if asked)
 
-With only one phone, switch accounts between steps using **☰ → Sign out**. (Or play the driver in a browser tab on the PC, see [3.5](#35-or-run-it-in-the-browser-no-phone-needed).)
+These are deliberate gaps of a student project, not surprises:
 
-1. Sign in as **Asha Rider**, book a **Car** ride and note the **OTP** on screen. It's also printed in terminal 1 as `Share OTP 1234`.
-2. **Sign out** and sign in as **Ravi Driver**. The driver now uses the same phone, so their GPS is right next to the pickup.
-3. **Go online**, accept the request, tap **I've arrived**, enter the OTP, then **Start trip** and **Complete trip**.
-4. Sign out, sign back in as Asha and open **⏱ history** to show the completed ride.
-
-Keep the admin app's **Rides** page open on the PC while you switch; it acts as a second screen.
+- **Payments are test-mode.** Card and UPI use a mock checkout page (no real money). A real gateway would plug in behind the existing payment interface. After paying you land back on the home screen, and the rating prompt does not come back; a declined payment can't be retried from the app yet.
+- **SMS is console-only.** Verification codes and OTPs are printed in terminal 1 and shown in the admin SMS log. There is no real SMS provider.
+- **Google sign-in** works only when the Auth0 tenant has the Google connection enabled. **Apple sign-in is not implemented.**
+- **Driver location in the browser:** a desktop browser may have no location, so the driver uses a demo position in Mumbai. The driver's position is sent while the page is open and is not refreshed by a background heartbeat.
+- **Dev sign-in is for development only.** It lets anyone sign in as any test account, so never expose this setup beyond your own machine.
 
 ---
 
-## Optional: Google sign-in
+## Optional: real Auth0 sign-in
 
-Google only sends people back to addresses registered on your OAuth client, and allows plain `http://` only for `localhost`. So it works on the **PC** straight away, but the **phone** needs an HTTPS tunnel.
+1. Follow [docs/auth0-setup.md](docs/auth0-setup.md) to create the Auth0 API, the two applications and the roles Action.
+2. In `Backend/.env` set `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_APP_CLIENT_ID`, `AUTH0_ADMIN_CLIENT_ID` and `AUTH0_ADMIN_CLIENT_SECRET`.
+3. In your Auth0 application add `http://localhost:5173/auth` to **Allowed Callback URLs** and `http://localhost:5173` to **Allowed Web Origins**, and enable the Google connection if you want **Continue with Google**.
+4. Restart `npm run dev`. The amber "Development mode" note disappears from the welcome screen.
 
-### Google on the PC (admin app, no tunnel)
-
-1. Create the OAuth client as described in the README ([Enable Google sign-in](README.md#enable-google-sign-in)), with these **Authorised redirect URIs**:
-   - `http://localhost:3002/auth/google/callback` (admin app)
-   - `http://localhost:5173/web/auth/google/callback` (the app in the browser, see [3.5](#35-or-run-it-in-the-browser-no-phone-needed))
-2. In `D:\RideShare\.env`, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and add your Gmail to the admin list:
-   ```
-   ADMIN_EMAILS=admin@example.test,your.name@gmail.com
-   ```
-3. Restart `npm run dev`. The banner says `Sign-in: google + mock`.
-4. Open http://localhost:3002 → **Continue with Google**. The app in the browser (http://localhost:5173) offers it too.
-
-While the Google app is in "Testing" mode, only accounts listed as **test users** on the consent screen can sign in. A brand-new client can take a few minutes to a few hours to start working; until then you'll see `redirect_uri_mismatch`.
-
-### Google on the phone (needs a tunnel)
-
-1. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) and run:
-   ```bash
-   cloudflared tunnel --url http://localhost:3000
-   ```
-   Copy the `https://….trycloudflare.com` URL it prints. It changes every time you restart the tunnel.
-2. Add `https://<tunnel>/auth/google/callback` to the OAuth client's redirect URIs.
-3. In `D:\RideShare\.env` add `API_URL=https://<tunnel>`, and in `D:\RideShare\mobile\.env` add `EXPO_PUBLIC_API_URL=https://<tunnel>`.
-4. Restart both terminals.
-
-Without the tunnel, tapping **Continue with Google** on the phone ends in Google's `redirect_uri_mismatch` page. Use **Dev sign-in** on the phone instead.
+Give the admin account the `admin` role in Auth0; the admin site only lets in tokens that carry it.
 
 ---
 
@@ -295,37 +227,32 @@ Without the tunnel, tapping **Continue with Google** on the phone ends in Google
 
 | Problem | Fix |
 |---|---|
-| **`npm error Missing script`** | You're in `mobile\`. Run `cd ..` and try again from `D:\RideShare`. |
-| **`rm` / `-rf` errors in PowerShell** | Don't delete files by hand; use `npm run db:reset`. |
+| **`npm error Missing script`** | You're in the wrong folder. Backend commands run in `Backend/`, web app commands in `frontend/`. |
 | **`npm run db:reset` says the database is in use** | Stop `npm run dev` with **Ctrl+C** first. |
-| App says **"Can't reach the RideShare server"** | Phone and PC must be on the same Wi-Fi. Open `http://192.168.x.x:3000/api/v1/health` on the phone. If it fails, allow **Node.js** through Windows Firewall, or try another network. |
-| **QR code won't open** | In Expo Go, use **Enter URL manually**: `exp://192.168.x.x:8081`. As a last resort run `npx expo start --tunnel` in `mobile\`. |
-| **"API KEY REQUIRED" across the map** | `MAPTILER_KEY` isn't set in `.env` (see 3.4). Set it and restart `npm run dev`, then reload the app. |
-| **Map is black / no streets** | The phone needs internet for map tiles. Zoom in or out once to force a reload. |
-| **Place search finds nothing** | Search is biased to Mumbai (set `GEO_VIEWBOX` / `GEO_COUNTRY_CODES` in `.env` for another city). Use **Choose on map** instead. |
-| **Driver doesn't see the request** | The driver must be **online**, have the **same vehicle type** the rider chose (Ravi = Car), and be within **12 km** of the pickup. |
-| **"Sign-in link expired"** | Login codes last 2 minutes. Tap the sign-in button again. |
-| **Google shows `redirect_uri_mismatch`** | On the phone: expected without a tunnel; use Dev sign-in. On the PC: check the redirect URI matches exactly, or wait for a new client to become active. |
-| **Stuck after sign-in in Expo Go** | Close the in-app browser and try again; make sure terminal 1 is still running. |
+| **`rm` / `-rf` errors in PowerShell** | Don't delete files by hand; use `npm run db:reset`. |
+| **npm complains about the cache folder** | `Backend/.npmrc` points the npm cache at `D:\.npm-cache`. Create that folder, or remove the line on a machine without a D: drive. |
+| **Browser: "Can't reach the RideShare API"** | Terminal 1 (`npm run dev` in `Backend/`) isn't running. |
+| **Sign-in ends with an error page** | Open the app at exactly http://localhost:5173 and sign in again. The dev sign-in page lives on port 4000, so terminal 1 must still be running. |
+| **Driver doesn't see the request** | The driver must be **online**, have the **same vehicle type** the rider chose (Ravi = Car), and be within **12 km** of the pickup. Use Ghatkopar-area places (see 3.4). |
+| **A request or driver from an earlier run shows up** | Stop the servers, run `npm run db:reset`, and start again. |
+| **Map is blank or has no streets** | The browser needs internet for map tiles. Without a map key the app falls back to OpenStreetMap. |
+| **Place search is slow or finds nothing** | Without `OLA_MAPS_API_KEY` search uses the public Nominatim server (about one request per second), biased to Mumbai. Use the saved **Home** / **Work** chips, or set `GEO_VIEWBOX` and `GEO_COUNTRY_CODES` in `Backend/.env` for another city. |
 | **Port already in use** | Another copy is still running. Close old terminals, or restart the PC. |
-| **Everything looks stale** | Press `r` in terminal 2 to reload the app, or close and reopen Expo Go. |
-| **Browser: "Can't reach the RideShare API on port 3000"** | Terminal 1 (`npm run dev`) isn't running. |
-| **Browser: sign-in ends with an error page** | Open the app at exactly http://localhost:5173 and sign in again. |
 
 ---
 
 ## After the demo
 
-- Stop the servers with **Ctrl+C** in both terminals.
+- Stop both terminals with **Ctrl+C**.
 - To reset for the next demo, repeat [step 3.1](#31-start-from-clean-demo-data).
 
 ## Demo talking points
 
-- **Sign-in:** OAuth 2.0 / OpenID Connect with PKCE, state and nonce. The same flow serves Google, Apple and the dev provider. The app never sees a password.
-- **Safety:** drivers are verified by an admin, trips only start with the rider's OTP, and the fare is always calculated on the server.
+- **Sign-in:** OAuth 2.0 / OpenID Connect with Authorization Code + PKCE through Auth0. The API only verifies the signed JWT on each request; it never sees a password. The admin site signs in server-side and only admits tokens with the `admin` role.
+- **Safety:** drivers are verified by an admin, trips only start with the rider's OTP, a rider's phone number is shared with a driver only once that driver accepts the ride, and the fare is always calculated on the server.
 - **Reliable rides:** every ride follows fixed rules (requested → accepted → arrived → on trip → completed), so two drivers can't take the same ride and a trip can't be completed before it starts.
-- **Payments:** cash today; card/UPI go through a payment-provider interface with a test-mode checkout, signed callbacks and refunds, ready for Razorpay or Stripe.
+- **Payments:** cash today; card/UPI go through a payment-provider interface with a test-mode checkout, signed callbacks and refunds, so a real gateway can be added behind the same interface.
 - **Records:** every rider's rides, every driver's trips, every payment and each user's activity are stored and visible to admins.
 - **Live:** ride status, the driver's position and new requests are pushed over a WebSocket.
-- **Engineering:** TypeScript, a versioned API with generated documentation, database migrations, 35 automated tests and CI on every push.
+- **Engineering:** TypeScript, a versioned API with generated documentation, database migrations, automated tests, and a type-check, lint and coverage gate in `npm run check`.
 - **Why each choice was made:** see [decision.md](decision.md).

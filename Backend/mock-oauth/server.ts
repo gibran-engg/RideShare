@@ -30,7 +30,7 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface Client {
     clientId: string;
-    /** null for a public client (the phone app): it proves itself with PKCE instead of a secret. */
+    /** null for a public client (the web app): it proves itself with PKCE instead of a secret. */
     clientSecret: string | null;
     appKey: AppKey;
     redirectUris: string[];
@@ -166,7 +166,7 @@ const app = express();
 app.disable("x-powered-by");
 app.use(express.urlencoded({ extended: false }));
 app.use((req, res, next) => {
-    // Forms post here and then redirect back to the registered apps (including the phone app's rideshare:// link).
+    // Forms post here and then redirect back to the registered apps.
     const appOrigins = [config.urls.admin, config.urls.web].map((url) => new URL(url).origin).join(" ");
     res.setHeader(
         "Content-Security-Policy",

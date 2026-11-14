@@ -86,7 +86,7 @@ add(
         cancellationFee: rides.CANCELLATION_FEE,
         // Tags each side can pick when rating the other.
         ratingTags: { rider: ratings.RIDER_TAGS, driver: ratings.DRIVER_TAGS },
-        // Raster tiles drawn by Leaflet (browser) and MapLibre (Android).
+        // Map tile settings for the web app.
         map: {
             configured: config.map.configured,
             styleUrl: config.map.styleUrl,

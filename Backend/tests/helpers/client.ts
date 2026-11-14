@@ -55,7 +55,7 @@ export class Client {
             const location = response.headers.get("location");
             if (response.status >= 300 && response.status < 400 && location) {
                 url = new URL(location, url);
-                // A redirect to the mobile app's deep link (exp://, rideshare://) ends here.
+                // A redirect to a non-http link (the test app's rideshare:// redirect URI) ends here.
                 if (!url.protocol.startsWith("http")) return { status: response.status, url: url.href, text: "" };
                 method = "GET";
                 body = undefined;

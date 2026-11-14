@@ -60,7 +60,7 @@ const auth0Issuer = `https://${auth0Domain}/`;
 const maptilerKey = env.MAPTILER_KEY || "";
 const mapStyle = env.MAPTILER_STYLE || "dataviz-dark";
 
-/** OAuth clients: the Android/browser app (public, PKCE) and the admin website (confidential). */
+/** OAuth clients: the web app (public, PKCE) and the admin website (confidential). */
 export type AppKey = "app" | "admin";
 
 const config = {
@@ -68,9 +68,9 @@ const config = {
     ports,
     devHost,
     urls: {
-        // Public URL of the API; the mobile app's OAuth redirect URIs are built from it.
+        // Public URL of the API.
         api: apiUrl,
-        // The web app (Vite in development). Its sign-in runs through the API at <web>/web/auth/*.
+        // The web app (Vite in development). It signs in with Auth0 (or the dev provider) straight from the browser.
         web: webUrl,
         admin: env.ADMIN_APP_URL || `http://localhost:${ports.admin}`,
         mockOAuth: mockOAuthUrl
@@ -89,7 +89,7 @@ const config = {
         userinfoUrl: auth0Enabled ? `${auth0Issuer}userinfo` : `${mockOAuthUrl}/userinfo`,
         // The Auth0 API identifier; access tokens must be issued for it (the JWT "aud" claim).
         audience: env.AUTH0_AUDIENCE || "https://api.rideshare.local",
-        // The Native application the Android (and browser) app signs in with.
+        // The Native application the web app signs in with.
         appClientId: auth0Enabled ? env.AUTH0_APP_CLIENT_ID! : "rideshare-app",
         // Custom claim the Auth0 Post-Login Action fills with the user's roles (admin, rider, driver).
         rolesClaim: env.AUTH0_ROLES_CLAIM || "https://rideshare.app/roles"
