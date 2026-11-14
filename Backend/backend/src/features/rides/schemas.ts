@@ -131,11 +131,13 @@ function parseRoute(value: string | null): [number, number][] | null {
 
 /**
  * A ride as seen by `viewerId`. The rider sees the OTP (until the trip starts) and the
- * driver's live position; the driver sees the rider's phone. Nobody else gets a ride.
+ * driver's live position; the driver sees the rider's phone only once they are the assigned
+ * driver (open requests shown to other nearby drivers carry no phone number). Nobody else gets a ride.
  */
 export function toRide(row: RideRow | null, viewerId: number) {
     if (!row) return null;
     const isRider = row.rider_id === viewerId;
+    const isAssignedDriver = row.driver_id != null && row.driver_id === viewerId;
     const active = rideState.isActive(row.status);
     const showOtp =
         isRider && row.status === "arrived" && Boolean(row.otp) && row.otp_expires_at != null && row.otp_expires_at > Date.now();
@@ -173,7 +175,7 @@ export function toRide(row: RideRow | null, viewerId: number) {
         // The OTP exists only once the driver has arrived, and only the rider ever sees it.
         otp: showOtp ? row.otp : null,
         otpExpiresAt: showOtp ? new Date(row.otp_expires_at!).toISOString() : null,
-        rider: { name: row.rider_name, phone: !isRider && active ? row.rider_phone : null, rating: ratings.summary(row.rider_id) },
+        rider: { name: row.rider_name, phone: isAssignedDriver && active ? row.rider_phone : null, rating: ratings.summary(row.rider_id) },
         driver: row.driver_id
             ? {
                   name: row.driver_name,

@@ -2,6 +2,7 @@ import "./helpers/env.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as db from "../db/index.ts";
+import { toRide } from "../backend/src/features/rides/schemas.ts";
 import * as chat from "../services/chat/service.ts";
 import * as drivers from "../services/drivers/service.ts";
 import * as fare from "../services/rides/fare.ts";
@@ -246,6 +247,28 @@ test("SOS alerts support, and a shared link shows the trip without phones or OTP
         sms.recent(5).some((n) => n.recipient === "support" && n.message.includes(`SOS on ride #${ride.id}`)),
         "support is alerted"
     );
+});
+
+// ---- Privacy ----
+
+test("a rider's phone number stays hidden from drivers until they are the assigned driver", async () => {
+    const rider = makeUser("rider");
+    const assigned = makeUser("driver");
+    const bystander = makeUser("driver");
+    const booked = await rides.request(rider.id, { pickup: GHATKOPAR, drop: POWAI, vehicleType: "car" });
+
+    // What every nearby driver sees on /driver/requests before anyone has accepted.
+    const open = rides.openRequestsFor(drivers.get(bystander.id)).find((r) => r.id === booked.id);
+    assert.ok(open, "the open request is listed for nearby drivers");
+    const openView = toRide(open, bystander.id)!;
+    assert.equal(openView.rider.phone, null, "no phone before the ride is accepted");
+    assert.ok(!JSON.stringify(openView).includes(rider.phone!), "the number appears nowhere in the response");
+
+    rides.accept(booked.id, assigned.id);
+    const accepted = rides.get(booked.id)!;
+    assert.equal(toRide(accepted, assigned.id)!.rider.phone, rider.phone, "the assigned driver gets the number");
+    assert.equal(toRide(accepted, bystander.id)!.rider.phone, null, "other drivers still do not");
+    assert.equal(toRide(accepted, rider.id)!.rider.phone, null, "riders are not shown their own number");
 });
 
 // ---- Saved places ----
