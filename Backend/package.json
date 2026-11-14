@@ -10,7 +10,7 @@
         "db:reset": "node scripts/reset.ts && node scripts/seed.ts",
         "seed": "node scripts/seed.ts",
         "test": "node --test --test-isolation=none \"tests/**/*.test.ts\"",
-        "test:coverage": "node --test --test-isolation=none --experimental-test-coverage --test-coverage-include=\"lib/**\" --test-coverage-include=\"services/**\" --test-coverage-include=\"db/**\" --test-coverage-include=\"backend/src/**\" --test-coverage-lines=80 \"tests/**/*.test.ts\"",
+        "test:coverage": "node --test --test-isolation=none --experimental-test-coverage --test-coverage-include=\"src/lib/**\" --test-coverage-include=\"src/services/**\" --test-coverage-include=\"src/db/**\" --test-coverage-include=\"src/api/**\" --test-coverage-lines=80 \"tests/**/*.test.ts\"",
         "typecheck": "tsc -p tsconfig.json",
         "lint": "eslint .",
         "format": "prettier --write .",

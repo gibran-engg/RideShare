@@ -1,18 +1,18 @@
 import "./helpers/env.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as db from "../db/index.ts";
-import { toRide } from "../backend/src/features/rides/schemas.ts";
-import * as chat from "../services/chat/service.ts";
-import * as drivers from "../services/drivers/service.ts";
-import * as fare from "../services/rides/fare.ts";
-import * as ola from "../services/places/ola.ts";
-import * as ratings from "../services/ratings/service.ts";
-import * as rides from "../services/rides/service.ts";
-import * as savedPlaces from "../services/saved-places/service.ts";
-import * as sms from "../lib/sms.ts";
-import * as users from "../services/users/service.ts";
-import type { Point, Role, UserRow, VehicleType } from "../lib/types.ts";
+import * as db from "../src/db/index.ts";
+import { toRide } from "../src/api/features/rides/schemas.ts";
+import * as chat from "../src/services/chat/service.ts";
+import * as drivers from "../src/services/drivers/service.ts";
+import * as fare from "../src/services/rides/fare.ts";
+import * as ola from "../src/services/places/ola.ts";
+import * as ratings from "../src/services/ratings/service.ts";
+import * as rides from "../src/services/rides/service.ts";
+import * as savedPlaces from "../src/services/saved-places/service.ts";
+import * as sms from "../src/lib/sms.ts";
+import * as users from "../src/services/users/service.ts";
+import type { Point, Role, UserRow, VehicleType } from "../src/lib/types.ts";
 
 /** Round 7 features: pricing segments, OTP on arrival, chat, ratings, safety, saved places, nearby cabs, hours online. */
 

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import MapView from '../components/MapView'
-import { useInterval } from '../lib/live'
-import { shortPlace } from '../lib/format'
+import MapView from '../components/map/MapView'
+import { useInterval } from '../hooks/useInterval'
+import { shortPlace } from '../utils/format'
 
 const STATUS_TEXT = {
   requested: ' is looking for a driver',

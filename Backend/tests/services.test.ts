@@ -1,15 +1,15 @@
 import "./helpers/env.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as db from "../db/index.ts";
-import * as drivers from "../services/drivers/service.ts";
-import * as fare from "../services/rides/fare.ts";
-import * as geo from "../services/places/service.ts";
-import * as otp from "../services/users/otp.ts";
-import * as rides from "../services/rides/service.ts";
-import * as sms from "../lib/sms.ts";
-import * as users from "../services/users/service.ts";
-import type { Point, Role, UserRow, VehicleType } from "../lib/types.ts";
+import * as db from "../src/db/index.ts";
+import * as drivers from "../src/services/drivers/service.ts";
+import * as fare from "../src/services/rides/fare.ts";
+import * as geo from "../src/services/places/service.ts";
+import * as otp from "../src/services/users/otp.ts";
+import * as rides from "../src/services/rides/service.ts";
+import * as sms from "../src/lib/sms.ts";
+import * as users from "../src/services/users/service.ts";
+import type { Point, Role, UserRow, VehicleType } from "../src/lib/types.ts";
 
 db.open();
 
@@ -173,4 +173,17 @@ test("a driver releasing a ride puts it back in the queue", async () => {
 test("unapproved drivers can't go online", () => {
     const user = makeUser("rider");
     assert.throws(() => drivers.setOnline(user.id, true), /isn't approved/);
+});
+
+test("admin dashboard: the trend covers the last 7 days, oldest first, and counts today's rides", () => {
+    const days = rides.trend(7);
+    assert.equal(days.length, 7);
+    assert.deepEqual(
+        days.map((day) => day.day),
+        [...days.map((day) => day.day)].sort()
+    );
+    assert.equal(days[6]!.day, new Date().toISOString().slice(0, 10));
+    const stats = rides.stats();
+    assert.equal(typeof stats.avgFare, "number");
+    assert.equal(typeof stats.cancelledRides, "number");
 });

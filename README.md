@@ -7,7 +7,7 @@ A ride-hailing app for Indian cities: riders book bikes, autos and cars; drivers
 | **Web app** | `frontend/` | React + Vite, phone-width. Rider and driver screens, Ola Maps |
 | **API + admin** | `Backend/` | TypeScript (Node runs it directly), Express, SQLite, Auth0 JWTs, WebSocket live updates. Admin website and a dev sign-in for testing |
 
-Why things are built the way they are: [`Backend/decision.md`](Backend/decision.md) (round 7 is this merge).
+Why things are built the way they are: [`Backend/docs/decision.md`](Backend/docs/decision.md) (round 7 is this merge).
 
 ## Features
 
@@ -68,4 +68,4 @@ npm run check
 
 This type-checks, lints and runs the tests with an 80% coverage gate. In `frontend/`, run `npm run lint` and `npm run build`.
 
-To run a live demo, follow [`Backend/DEMO.md`](Backend/DEMO.md).
+To run a live demo, follow [`Backend/docs/DEMO.md`](Backend/docs/DEMO.md).

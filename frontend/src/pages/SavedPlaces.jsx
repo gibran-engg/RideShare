@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import PlaceSearch from '../components/PlaceSearch'
-import { ErrorText } from '../components/ui'
-import { api } from '../lib/api'
+import PlaceSearch from '../components/map/PlaceSearch'
+import { ErrorText } from '../components/common/ErrorText'
+import { api } from '../api/client'
 
 const SUGGESTED_LABELS = ['Home', 'Work', 'Gym', 'College']
 

@@ -5,12 +5,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import config from "../lib/config.ts";
-import * as db from "../db/index.ts";
-import * as drivers from "../services/drivers/service.ts";
-import * as savedPlaces from "../services/saved-places/service.ts";
-import * as users from "../services/users/service.ts";
-import type { PaymentMethod, Point, Role, UserRow, VehicleType } from "../lib/types.ts";
+import config from "../src/lib/config.ts";
+import * as db from "../src/db/index.ts";
+import * as drivers from "../src/services/drivers/service.ts";
+import * as savedPlaces from "../src/services/saved-places/service.ts";
+import * as users from "../src/services/users/service.ts";
+import type { PaymentMethod, Point, Role, UserRow, VehicleType } from "../src/lib/types.ts";
 
 if (config.isProduction) {
     console.error("Refusing to seed demo data in production.");

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import RateRide from '../components/RateRide'
-import { ErrorText } from '../components/ui'
-import { api } from '../lib/api'
-import { useSession } from '../lib/session'
-import { VEHICLE_ICONS, dateTime, pricingBadge, rupees, shortPlace } from '../lib/format'
+import RateRide from '../components/ride/RateRide'
+import { ErrorText } from '../components/common/ErrorText'
+import { api } from '../api/client'
+import { useSession } from '../context/session'
+import { VEHICLE_ICONS, dateTime, pricingBadge, rupees, shortPlace } from '../utils/format'
 
 /** Rides taken (rider) or trips made with earnings (driver), newest first, with ratings and receipts. */
 export default function History() {

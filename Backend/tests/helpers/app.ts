@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import config from "../../lib/config.ts";
-import * as sms from "../../lib/sms.ts";
-import * as users from "../../services/users/service.ts";
+import config from "../../src/lib/config.ts";
+import * as sms from "../../src/lib/sms.ts";
+import * as users from "../../src/services/users/service.ts";
 
 // 1x1 PNG
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");

@@ -2,7 +2,7 @@ import { startServers, stopServers } from "./helpers/env.ts";
 import crypto from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as users from "../services/users/service.ts";
+import * as users from "../src/services/users/service.ts";
 import { APP_REDIRECT, App, GHATKOPAR, POWAI, appTokens, authorizeCode, jwtPayload, onboard, stamp, tokenRequest } from "./helpers/app.ts";
 import type { Json } from "./helpers/app.ts";
 import { Client } from "./helpers/client.ts";

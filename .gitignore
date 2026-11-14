@@ -27,3 +27,6 @@ dist-ssr
 
 # SQLite database and uploaded driver documents
 data/
+
+# Local test credentials
+creds.txt

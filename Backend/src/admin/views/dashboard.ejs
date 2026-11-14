@@ -1,0 +1,81 @@
+<%- include("partials/head", { wide: true }) %>
+<div class="page-head">
+    <div>
+        <p class="eyebrow">Platform overview</p>
+        <h1>Good to see you, <%= (currentUser.name || "admin").split(" ")[0] %></h1>
+    </div>
+</div>
+
+<div class="stats">
+    <div class="stat"><div class="stat-label">Active rides</div><div class="stat-value"><%= stats.activeRides %></div><div class="stat-sub"><%= stats.ridesToday %> requested today</div></div>
+    <div class="stat"><div class="stat-label">Drivers online</div><div class="stat-value"><%= stats.onlineDrivers %></div><div class="stat-sub">of <%= stats.drivers %> approved</div></div>
+    <div class="stat"><div class="stat-label">Pending verification</div><div class="stat-value"><%= stats.pendingDrivers %></div><div class="stat-sub"><a href="/drivers?status=pending">Review now</a></div></div>
+    <div class="stat"><div class="stat-label">Riders</div><div class="stat-value"><%= stats.riders %></div><div class="stat-sub"><%= stats.users %> accounts total</div></div>
+    <div class="stat"><div class="stat-label">Fares completed</div><div class="stat-value"><%= h.money(stats.fares) %></div><div class="stat-sub"><%= stats.completedRides %> completed rides</div></div>
+    <div class="stat"><div class="stat-label">Payments received</div><div class="stat-value"><%= h.money(stats.paymentsReceived) %></div><div class="stat-sub"><%= h.money(stats.paymentsPending) %> awaiting · <a href="/payments">details</a></div></div>
+</div>
+
+<section class="card mb">
+    <div class="card-head">
+        <h2>Last 7 days</h2>
+        <span class="muted small"><%= trend.reduce((n, d) => n + d.trips, 0) %> trips · <%= h.money(trend.reduce((n, d) => n + d.fares, 0)) %> in fares · <%= stats.cancelledRides %> cancelled overall · average fare <%= h.money(stats.avgFare) %>, <%= stats.avgDistanceKm %> km</span>
+    </div>
+    <% const peak = Math.max(1, ...trend.map((d) => d.trips)); %>
+    <div class="trend">
+        <% for (const d of trend) { %>
+        <div class="trend-day" title="<%= d.trips %> trips, <%= d.completed %> completed, <%= d.cancelled %> cancelled">
+            <span class="trend-count"><%= d.trips %></span>
+            <div class="trend-bar"><div class="trend-fill pct-<%= Math.round(((d.trips / peak) * 100) / 5) * 5 %>"><div class="trend-done pct-<%= d.trips ? Math.round(((d.completed / d.trips) * 100) / 5) * 5 : 0 %>"></div></div></div>
+            <span class="trend-label"><%= new Date(d.day + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }) %></span>
+            <span class="trend-fares muted small"><%= d.fares ? h.money(d.fares) : "–" %></span>
+        </div>
+        <% } %>
+    </div>
+    <p class="muted small mt">Bar height is trips requested; the solid part is trips completed. Fares are for completed trips.</p>
+</section>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-head">
+            <h2>Waiting for verification</h2>
+            <a class="btn btn-ghost btn-sm" href="/drivers?status=pending">All</a>
+        </div>
+        <% if (!pending.length) { %>
+        <p class="empty">No drivers waiting. 🎉</p>
+        <% } else { %>
+        <div class="table-wrap"><table>
+            <tbody>
+            <% for (const driver of pending) { %>
+            <tr>
+                <td><a href="/drivers/<%= driver.user_id %>"><%= driver.name %></a><br><span class="muted small"><%= driver.email %></span></td>
+                <td><%= h.vehicleLabel(driver.vehicle_type) %><br><span class="mono small"><%= driver.vehicle_plate %></span></td>
+                <td class="muted small"><%= h.dateTime(driver.submitted_at) %></td>
+            </tr>
+            <% } %>
+            </tbody>
+        </table></div>
+        <% } %>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>Live rides</h2>
+            <a class="btn btn-ghost btn-sm" href="/rides">All rides</a>
+        </div>
+        <% if (!activeRides.length) { %>
+        <p class="empty">No rides in progress.</p>
+        <% } else { %>
+        <%- include("partials/ride-table", { rides: activeRides, compact: true }) %>
+        <% } %>
+    </section>
+</div>
+
+<section class="card mt">
+    <h2>Latest rides</h2>
+    <% if (!recent.length) { %>
+    <p class="empty">No rides yet.</p>
+    <% } else { %>
+    <%- include("partials/ride-table", { rides: recent, compact: false }) %>
+    <% } %>
+</section>
+<%- include("partials/foot") %>

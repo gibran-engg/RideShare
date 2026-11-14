@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ErrorText } from '../components/ui'
-import { api } from '../lib/api'
-import { dateTime, rupees } from '../lib/format'
+import { ErrorText } from '../components/common/ErrorText'
+import { api } from '../api/client'
+import { dateTime, rupees } from '../utils/format'
 
 /** A printable fare receipt for a finished ride. */
 export default function Receipt() {

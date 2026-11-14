@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { finishSignIn } from '../lib/auth'
-import { useSession } from '../lib/session'
+import { finishSignIn } from '../api/auth'
+import { useSession } from '../context/session'
 
 /** Auth0 (or the dev sign-in) sends the browser back here with a code to swap for tokens. */
 export default function AuthCallback() {

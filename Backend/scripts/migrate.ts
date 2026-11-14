@@ -1,8 +1,8 @@
 /** Applies pending database migrations (the apps also do this when they start). */
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import config from "../lib/config.ts";
-import * as db from "../db/index.ts";
+import config from "../src/lib/config.ts";
+import * as db from "../src/db/index.ts";
 
 function versionOnDisk(): number {
     if (!fs.existsSync(config.databasePath)) return 0;

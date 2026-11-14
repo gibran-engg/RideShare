@@ -41,15 +41,15 @@ let starting: Promise<Server[]> | undefined;
 let users = 0;
 
 async function listenAll(): Promise<Server[]> {
-    const { default: config } = await import("../../lib/config.ts");
+    const { default: config } = await import("../../src/lib/config.ts");
     const listen = (app: { listen: (port: number, cb: () => void) => Server }, port: number) =>
         new Promise<Server>((resolve) => {
             const server = app.listen(port, () => resolve(server));
         });
     const [backend, admin, mockOAuth] = await Promise.all([
-        import("../../backend/src/main.ts"),
-        import("../../apps/admin/server.ts"),
-        import("../../mock-oauth/server.ts")
+        import("../../src/api/main.ts"),
+        import("../../src/admin/server.ts"),
+        import("../../src/mock-oauth/server.ts")
     ]);
     return Promise.all([
         backend.start(config.ports.api),
@@ -66,7 +66,7 @@ export async function startServers() {
     users += 1;
     starting ??= listenAll();
     await starting;
-    const { default: config } = await import("../../lib/config.ts");
+    const { default: config } = await import("../../src/lib/config.ts");
     return config.urls;
 }
 

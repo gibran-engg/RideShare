@@ -1,11 +1,12 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { useSession } from './lib/session'
+import { useSession } from './context/session'
+import AdminRedirect from './pages/AdminRedirect'
 import AuthCallback from './pages/AuthCallback'
-import DriverHome from './pages/DriverHome'
+import DriverHome from './pages/driver/DriverHome'
 import History from './pages/History'
-import Onboarding from './pages/Onboarding'
+import Onboarding from './pages/onboarding/Onboarding'
 import Receipt from './pages/Receipt'
-import RiderHome from './pages/RiderHome'
+import RiderHome from './pages/rider/RiderHome'
 import SavedPlaces from './pages/SavedPlaces'
 import Track from './pages/Track'
 import Welcome from './pages/Welcome'
@@ -14,19 +15,24 @@ function Loading() {
   return <div className="flex h-full items-center justify-center text-neutral-500">Loading…</div>
 }
 
+/** An account whose only Auth0 role is "admin" belongs on the admin website, not in onboarding. */
+const isAdminOnly = (me) => Boolean(me?.isAdmin && !me.user.role)
+
 /** Signed in, and finished onboarding (drivers: approved). Otherwise sends you where you need to be. */
 function Ready({ children }) {
   const { status, me } = useSession()
   if (status === 'loading') return <Loading />
   if (status === 'signed-out') return <Navigate to="/" replace />
+  if (isAdminOnly(me)) return <AdminRedirect />
   if (me.next !== 'ready') return <Navigate to="/onboarding" replace />
   return children
 }
 
 function SignedIn({ children }) {
-  const { status } = useSession()
+  const { status, me } = useSession()
   if (status === 'loading') return <Loading />
   if (status === 'signed-out') return <Navigate to="/" replace />
+  if (isAdminOnly(me)) return <AdminRedirect />
   return children
 }
 
@@ -34,6 +40,7 @@ function Start() {
   const { status, me } = useSession()
   if (status === 'loading') return <Loading />
   if (status === 'signed-out') return <Welcome />
+  if (isAdminOnly(me)) return <AdminRedirect />
   return <Navigate to={me.next === 'ready' ? '/home' : '/onboarding'} replace />
 }
 

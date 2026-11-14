@@ -2,7 +2,7 @@
 
 RideShare uses **Auth0** as its identity and access management (IAM) service. Auth0 signs people in
 and issues **JWTs**; the API checks those JWTs on every request. Until you finish these steps,
-`npm run dev` uses the local **Dev sign-in** (`mock-oauth/`), which behaves the same way.
+`npm run dev` uses the local **Dev sign-in** (`src/mock-oauth/`), which behaves the same way.
 
 About 20 minutes, all in the Auth0 dashboard. You need a free account at <https://auth0.com>.
 
@@ -48,13 +48,14 @@ tokens) and **Save**.
 
 ## 3. Register the web app
 
-**Applications → Applications → + Create Application** → name `RideShare App`, type **Native**.
+**Applications → Applications → + Create Application** → name `RideShare App`, type **Single Page Web Application** (the browser app calls Auth0's token endpoint directly, which needs the *Allowed Origins (CORS)* field; Native apps don't show it).
 
 In its **Settings**:
 
 | Field | Value |
 |---|---|
 | Allowed Callback URLs | `http://localhost:5173/auth` |
+| Allowed Logout URLs | `http://localhost:5173` |
 | Allowed Web Origins | `http://localhost:5173` |
 | Allowed Origins (CORS) | `http://localhost:5173` |
 | Refresh Token Rotation | **Allow Refresh Token Rotation** on |
@@ -141,6 +142,18 @@ no longer starts the Dev sign-in. The web app needs no extra settings: it reads 
 
 To look inside a token: copy one from the browser's network tab and paste it into
 <https://jwt.io>. Only do this with development tokens.
+
+Admins who sign in at the web app by mistake aren't put through rider/driver onboarding: an account
+whose only role is `admin` is sent on to the admin website (single sign-on, so there's no second
+password prompt). The admin overview shows live counts, a 7-day trips chart, fares and payments.
+
+## Optional: make Auth0's login page match the app
+
+The Dev sign-in page is already styled like the app (white column, black buttons). Auth0's own page
+is styled in the dashboard: **Branding → Universal Login → Settings** → Primary color `#000000`,
+Page background `#E5E5E5`; **Branding → Universal Login → Customization** (New Universal Login) lets
+you set the logo and widget colors. The wordmark is just the text "RideShare", so any simple black
+logo works.
 
 ## Optional: "Continue with Google"
 

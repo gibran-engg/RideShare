@@ -6,8 +6,8 @@
 import path from "node:path";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import config from "../lib/config.ts";
-import * as db from "../db/index.ts";
+import config from "../src/lib/config.ts";
+import * as db from "../src/db/index.ts";
 
 const root = path.join(import.meta.dirname, "..");
 
@@ -22,11 +22,11 @@ db.open();
 db.close();
 
 const services: Service[] = [
-    { name: "api", color: 36, script: "backend/src/main.ts" },
-    { name: "admin", color: 35, script: "apps/admin/server.ts" }
+    { name: "api", color: 36, script: "src/api/main.ts" },
+    { name: "admin", color: 35, script: "src/admin/server.ts" }
 ];
 if (config.oauth.mock.enabled) {
-    services.push({ name: "oauth", color: 32, script: "mock-oauth/server.ts" });
+    services.push({ name: "oauth", color: 32, script: "src/mock-oauth/server.ts" });
 }
 
 const children: ChildProcess[] = [];

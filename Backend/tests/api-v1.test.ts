@@ -1,10 +1,10 @@
 import { startServers, stopServers } from "./helpers/env.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as db from "../db/index.ts";
-import * as drivers from "../services/drivers/service.ts";
-import * as paymentGateway from "../services/payments/gateway.ts";
-import * as users from "../services/users/service.ts";
+import * as db from "../src/db/index.ts";
+import * as drivers from "../src/services/drivers/service.ts";
+import * as paymentGateway from "../src/services/payments/gateway.ts";
+import * as users from "../src/services/users/service.ts";
 import { App, GHATKOPAR, POWAI, onboard, stamp } from "./helpers/app.ts";
 import type { Json } from "./helpers/app.ts";
 import { Client } from "./helpers/client.ts";
@@ -86,6 +86,19 @@ test("the first request with a new user's JWT creates their account", async () =
     const timeline = await app.ok("GET", "/me/activity");
     assert.equal(timeline.items[0].type, "account.created");
     assert.equal(timeline.items[0].metadata.app, "app");
+});
+
+test("an account with the admin role is flagged so the web app sends it to the admin website", async () => {
+    const admin = new App(urls.api, "/api/v1");
+    const me = await admin.signIn("admin@example.test");
+    assert.equal(me.isAdmin, true);
+    assert.equal(me.user.role, null);
+
+    const rider = new App(urls.api, "/api/v1");
+    assert.equal((await rider.signIn(stamp("notadmin"))).isAdmin, false);
+
+    const config = await new App(urls.api, "/api/v1").ok("GET", "/config");
+    assert.equal(typeof config.adminUrl, "string");
 });
 
 test("the admin app needs the admin role from the sign-in token", async () => {

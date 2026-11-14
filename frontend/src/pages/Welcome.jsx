@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { startSignIn } from '../lib/auth'
-import { useSession } from '../lib/session'
-import { ErrorText } from '../components/ui'
+import { startSignIn } from '../api/auth'
+import { useSession } from '../context/session'
+import { ErrorText } from '../components/common/ErrorText'
 
 /** First screen: sign in with Google, or with email and password (or create an account), all through Auth0. */
 export default function Welcome() {

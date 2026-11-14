@@ -2,14 +2,14 @@
 
 The server side of RideShare: a **Node.js JSON API**, a **WebSocket** for live updates, a **server-rendered admin website**, and a **local dev sign-in**. The React web app that uses it is in [`../frontend`](../frontend); the project overview and quick start are in the [root README](../README.md).
 
-Why things are built the way they are: see **[decision.md](decision.md)**. To run a live demo: see **[DEMO.md](DEMO.md)**.
+Why things are built the way they are: see **[docs/decision.md](docs/decision.md)**. To run a live demo: see **[docs/DEMO.md](docs/DEMO.md)**.
 
 | Part | Folder | What it is |
 |---|---|---|
-| **API** | `backend/` | Node + Express 5 JSON API (`/api/v1`, with an `/api` alias) that accepts **Auth0 JWT access tokens**, plus WebSocket live updates on `/ws` and generated API docs on `/docs` |
-| **Admin app** | `apps/admin/` | Node + EJS website: verify drivers, monitor rides, manage users, refunds, SMS and audit logs |
-| **Dev sign-in** | `mock-oauth/` | Local stand-in for Auth0 (same JWTs and roles) for development and tests; off in production and once Auth0 is configured |
-| **Business logic** | `services/`, `lib/`, `db/` | SQLite database, rides, fares, drivers, OTP, JWT checks, OAuth |
+| **API** | `src/api/` | Node + Express 5 JSON API (`/api/v1`, with an `/api` alias) that accepts **Auth0 JWT access tokens**, plus WebSocket live updates on `/ws` and generated API docs on `/docs` |
+| **Admin app** | `src/admin/` | Node + EJS website: verify drivers, monitor rides, manage users, refunds, SMS and audit logs |
+| **Dev sign-in** | `src/mock-oauth/` | Local stand-in for Auth0 (same JWTs and roles) for development and tests; off in production and once Auth0 is configured |
+| **Business logic** | `src/services/`, `src/lib/`, `src/db/` | SQLite database, rides, fares, drivers, OTP, JWT checks, OAuth |
 
 ## Actors
 
@@ -26,15 +26,15 @@ Why things are built the way they are: see **[decision.md](decision.md)**. To ru
 
 ## Architecture
 
-The system context diagram is in `architecture/`.
+The system context diagram is in `docs/architecture/`.
 
 ```
- Web app ──JWT over HTTP/WS──► backend/ (API :3000) ──► services/ ──► SQLite (data/rideshare.db)
+ Web app ──JWT over HTTP/WS──► src/api (API :3000) ──► src/services ──► SQLite (data/rideshare.db)
     │                              │   ├─ verifies JWTs with Auth0's public keys (JWKS)
     │ sign-in: OAuth 2.0 + PKCE    │   ├─ Ola Maps, or OSM: Nominatim (search), OSRM (routes)
     └──► Auth0 (or Dev sign-in) ◄──┘   ├─ payments (test-mode mock gateway)
                                        └─ SMS (console)
- Browser ──► apps/admin (:3002) ──► services/    (admin signs in with Auth0 and needs the admin role)
+ Browser ──► src/admin (:3002) ──► src/services    (admin signs in with Auth0 and needs the admin role)
 ```
 
 ## Run it
@@ -79,12 +79,12 @@ Web app ◄── access token (RS256 JWT for the RideShare API) + refresh token
 Web app ── Authorization: Bearer <JWT> ──► API: signature (Auth0 JWKS), iss, aud, exp checked; roles read
 ```
 
-- The API never sees a password: it only verifies the JWT on each request (`services/auth/jwt.ts`) and finds the local account by the token's `sub` (`services/auth/service.ts`). The first request of a new user reads their email and name from Auth0's `/userinfo` once.
+- The API never sees a password: it only verifies the JWT on each request (`src/services/auth/jwt.ts`) and finds the local account by the token's `sub` (`src/services/auth/service.ts`). The first request of a new user reads their email and name from Auth0's `/userinfo` once.
 - **Roles** come from the `https://rideshare.app/roles` claim, added by an Auth0 Post-Login Action. `admin` opens the admin website. `rider` / `driver` set the account type, so onboarding skips that choice; users without a role pick one.
 - **Sessions**: access tokens expire (24 h in Auth0 by default, 1 h in Dev sign-in), and the web app renews them with a refresh token. JWTs can't be revoked, so suspending a user in the admin app takes effect because every request (and the live-updates socket) checks the account's status.
 - The **admin website** signs in server-side (Regular Web Application with a client secret). The signed ID token must contain the `admin` role, and the admin session ends when that ID token expires.
 
-Without `AUTH0_*` in `.env`, **Dev sign-in** (`mock-oauth/`) plays Auth0's part with the same flow, JWTs and roles.
+Without `AUTH0_*` in `.env`, **Dev sign-in** (`src/mock-oauth/`) plays Auth0's part with the same flow, JWTs and roles.
 
 ## App flow
 
@@ -147,41 +147,41 @@ For the web app, run `npm run lint` and `npm run build` in `../frontend`.
 
 ## Project structure
 
-Each feature is split the same way: HTTP in `backend/src/features/<feature>/` (router + schemas), business logic and SQL in `services/<feature>/` (service + repository), so the admin app reuses the same rules. Files import each other directly by path.
+Each feature is split the same way: HTTP in `src/api/features/<feature>/` (router + schemas), business logic and SQL in `src/services/<feature>/` (service + repository), so the admin app reuses the same rules. Files import each other directly by path.
 
 ```
-backend/src/
-├── features/
-│   ├── auth/       router.ts (logout)
-│   ├── users/      router.ts (me, onboarding)  schemas.ts
-│   ├── drivers/    router.ts (driver onboarding, online, location, earnings)  schemas.ts  documents.ts (uploads)
-│   ├── rides/      router.ts (estimate, book, trip steps, chat, rating, share, SOS, history)  schemas.ts
-│   ├── places/     router.ts (search, reverse geocoding, nearby drivers)  schemas.ts
-│   ├── payments/   router.ts (checkout, webhook, history)  schemas.ts  mock-checkout.ts (test-mode pay page)
-│   ├── activity/   router.ts (timeline)  schemas.ts
-│   └── system/     router.ts (health, config)
-├── core/           route.ts (validation + OpenAPI per route), openapi.ts, auth.ts, idempotency.ts, errors.ts, realtime.ts, schemas.ts
-├── app.ts          wiring: /api/v1 (+ /api alias), /docs, checkout page
-└── main.ts         HTTP server + WebSocket, graceful shutdown
-
-services/
-├── auth/          jwt.ts (verify Auth0 JWTs)  oidc.ts (admin site OAuth/OIDC flow)  service.ts (find or link the local user)
-├── users/         service.ts  repository.ts  otp.ts (phone codes)
-├── drivers/       service.ts  repository.ts
-├── rides/         service.ts  repository.ts  state.ts (ride state machine)  fare.ts (pricing segments)
-├── places/        service.ts  ola.ts (Ola Maps, with an OpenStreetMap fallback)
-├── payments/      service.ts  repository.ts  gateway.ts (payment provider interface + test-mode mock)
-├── chat/          service.ts  repository.ts
-├── ratings/       service.ts  repository.ts
-├── saved-places/  service.ts  repository.ts
-└── activity/      service.ts (timeline from domain events)  repository.ts
-lib/               config, errors, events, types, pagination, idempotency, sms, audit, sessions, CSRF, view helpers
-db/                index.ts (connection, transactions, migration runner)  migrations/*.sql
-views/, public/    layout partials, error page, styles and browser script for the server-rendered pages
-apps/admin/        Admin website (Express + EJS): server.ts, routes.ts, views/
-mock-oauth/        Dev-only OpenID Connect provider
-scripts/           dev.ts (runs API + admin + dev sign-in), seed.ts, reset.ts, migrate.ts
-tests/             domain, services, features, api-v1 and e2e tests + helpers/
-architecture/      System context diagram
-decision.md        Decision log
+src/
+├── api/                    HTTP + WebSocket API
+│   ├── features/
+│   │   ├── auth/           router.ts (logout)
+│   │   ├── users/          router.ts (me, onboarding)  schemas.ts
+│   │   ├── drivers/        router.ts (driver onboarding, online, location, earnings)  schemas.ts  documents.ts (uploads)
+│   │   ├── rides/          router.ts (estimate, book, trip steps, chat, rating, share, SOS, history)  schemas.ts
+│   │   ├── places/         router.ts (search, reverse geocoding, nearby drivers)  schemas.ts
+│   │   ├── payments/       router.ts (checkout, webhook, history)  schemas.ts  mock-checkout.ts (test-mode pay page)
+│   │   ├── activity/       router.ts (timeline)  schemas.ts
+│   │   └── system/         router.ts (health, config)
+│   ├── core/               Express middleware: route.ts (validation + OpenAPI per route), openapi.ts, auth.ts, idempotency.ts, errors.ts, realtime.ts, schemas.ts
+│   ├── app.ts              wiring: /api/v1 (+ /api alias), /docs, checkout page
+│   └── main.ts             HTTP server + WebSocket, graceful shutdown
+├── admin/                  Admin website (Express + EJS): server.ts, routes.ts, views/
+├── services/               business logic and SQL, one folder per feature
+│   ├── auth/               jwt.ts (verify Auth0 JWTs)  oidc.ts (admin site OAuth/OIDC flow)  service.ts (find or link the local user)
+│   ├── users/              service.ts  repository.ts  otp.ts (phone codes)
+│   ├── drivers/            service.ts  repository.ts
+│   ├── rides/              service.ts  repository.ts  state.ts (ride state machine)  fare.ts (pricing segments)
+│   ├── places/             service.ts  ola.ts (Ola Maps, with an OpenStreetMap fallback)
+│   ├── payments/           service.ts  repository.ts  gateway.ts (payment provider interface + test-mode mock)
+│   ├── chat/               service.ts  repository.ts
+│   ├── ratings/            service.ts  repository.ts
+│   ├── saved-places/       service.ts  repository.ts
+│   └── activity/           service.ts (timeline from domain events)  repository.ts
+├── lib/                    config, errors (codes + AppError), events, types, pagination, idempotency (storage), sms, audit, sessions, CSRF, view helpers
+├── db/                     index.ts (connection, transactions, migration runner)  migrations/*.sql
+└── mock-oauth/             Dev-only OpenID Connect provider
+views/, public/             layout partials, error page, styles and browser script for the server-rendered pages
+scripts/                    dev.ts (runs API + admin + dev sign-in), seed.ts, reset.ts, migrate.ts
+tests/                      domain, services, features, api-v1 and e2e tests + helpers/
+docs/                       decision.md (decision log), DEMO.md, auth0-setup.md, architecture/ (system context diagram)
+data/                       local SQLite database and uploads (git-ignored)
 ```

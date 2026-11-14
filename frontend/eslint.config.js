@@ -37,4 +37,9 @@ export default [
       ],
     },
   },
+  // Build configuration runs in Node, not the browser.
+  {
+    files: ['*.config.js'],
+    languageOptions: { globals: globals.node },
+  },
 ]
