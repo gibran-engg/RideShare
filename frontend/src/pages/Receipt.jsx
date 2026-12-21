@@ -19,10 +19,10 @@ export default function Receipt() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-2 border-b border-neutral-100 p-4 print:hidden">
-        <Link to="/history" aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full text-xl hover:bg-neutral-100">
+        <Link to="/history" aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 text-xl transition hover:bg-neutral-100">
           <i className="ri-arrow-left-line" />
         </Link>
-        <h1 className="flex-1 text-xl font-semibold">Receipt</h1>
+        <h1 className="flex-1 text-xl font-semibold tracking-tight">Receipt</h1>
         {receipt && (
           <button className="btn-secondary py-2" onClick={() => window.print()}>
             <i className="ri-printer-line" /> Print
@@ -33,16 +33,19 @@ export default function Receipt() {
         <ErrorText error={error} />
         {receipt && (
           <div>
-            <p className="text-2xl font-bold tracking-tight">RideShare</p>
-            <p className="text-sm text-neutral-500">
+            <p className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink font-mono text-sm font-bold text-white">R</span>
+              <span className="text-xl font-semibold tracking-tight">RideShare</span>
+            </p>
+            <p className="num mt-2 text-xs text-neutral-500">
               Receipt {receipt.number} · {dateTime(receipt.date)}
             </p>
-            <p className="mt-6 text-4xl font-bold">{rupees(receipt.total)}</p>
+            <p className="num mt-6 text-5xl font-semibold tracking-tight">{rupees(receipt.total)}</p>
             <p className="text-sm text-neutral-500">
               {receipt.status === 'completed' ? `Paid by ${receipt.paymentMethod.toUpperCase()} · ${receipt.paymentStatus}` : 'Cancellation fee'}
             </p>
 
-            <dl className="mt-6 grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 text-sm">
+            <dl className="card mt-6 grid grid-cols-[auto,1fr] gap-x-4 gap-y-2.5 !shadow-none p-4 text-sm">
               <dt className="text-neutral-500">From</dt>
               <dd>{receipt.pickup}</dd>
               <dt className="text-neutral-500">To</dt>
@@ -60,7 +63,7 @@ export default function Receipt() {
             </dl>
 
             {receipt.status === 'completed' && receipt.fareBreakdown && (
-              <dl className="mt-6 grid grid-cols-2 gap-y-2 border-t border-neutral-200 pt-4 text-sm">
+              <dl className="num mt-6 grid grid-cols-2 gap-y-2 border-t border-dashed border-neutral-300 pt-4 text-sm">
                 <dt className="text-neutral-500">Base fare</dt>
                 <dd className="text-right">{rupees(receipt.fareBreakdown.base)}</dd>
                 <dt className="text-neutral-500">Distance ({receipt.distanceKm} km)</dt>

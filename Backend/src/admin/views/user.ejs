@@ -1,7 +1,7 @@
 <%- include("partials/head", { wide: true }) %>
 <div class="page-head">
     <div>
-        <p class="eyebrow"><a href="/users">Users</a> / #<%= user.id %></p>
+        <p class="eyebrow"><a href="<%= base %>/users">Users</a> / #<%= user.id %></p>
         <h1><%= user.name || user.email %></h1>
     </div>
     <span class="badge badge-<%= user.status %>"><%= user.status %></span>
@@ -13,7 +13,7 @@
             <% const labels = { rides: "Rides taken", trips: "Trips made", payments: "Payments", activity: "Activity" }; %>
             <% for (const value of tabs) { %>
             <% if (value === "trips" && user.role !== "driver") continue; %>
-            <a class="btn btn-sm <%= tab === value ? "" : "btn-ghost" %>" href="/users/<%= user.id %>?tab=<%= value %>"><%= labels[value] %></a>
+            <a class="btn btn-sm <%= tab === value ? "" : "btn-ghost" %>" href="<%= base %>/users/<%= user.id %>?tab=<%= value %>"><%= labels[value] %></a>
             <% } %>
         </div>
 
@@ -31,7 +31,7 @@
                 <li>
                     <div>
                         <strong><%= h.activityLabel(event.type) %></strong>
-                        <% if (event.entity_type === "ride") { %> · <a href="/rides/<%= event.entity_id %>">ride #<%= event.entity_id %></a><% } %>
+                        <% if (event.entity_type === "ride") { %> · <a href="<%= base %>/rides/<%= event.entity_id %>">ride #<%= event.entity_id %></a><% } %>
                         <% if (meta.amount != null) { %> · <%= h.money(meta.amount) %><% } %>
                         <% if (meta.provider) { %> · <span class="muted"><%= meta.provider %> via <%= meta.app %></span><% } %>
                         <% if (meta.reason) { %><br><span class="muted small"><%= meta.reason %></span><% } %>
@@ -43,7 +43,7 @@
             </ul>
             <% } %>
             <% if (nextCursor) { %>
-            <div class="pager"><a class="btn btn-ghost btn-sm" href="/users/<%= user.id %>?tab=<%= tab %>&cursor=<%= nextCursor %>">Older</a></div>
+            <div class="pager"><a class="btn btn-ghost btn-sm" href="<%= base %>/users/<%= user.id %>?tab=<%= tab %>&cursor=<%= nextCursor %>">Older</a></div>
             <% } %>
         </section>
     </div>
@@ -58,7 +58,7 @@
                 <dt>Joined</dt><dd><%= h.dateTime(user.created_at) %></dd>
                 <dt>Last sign-in</dt><dd><%= h.dateTime(user.last_login_at) %></dd>
                 <% if (driver) { %>
-                <dt>Driver</dt><dd><a href="/drivers/<%= user.id %>"><span class="badge badge-<%= driver.verification_status %>"><%= driver.verification_status %></span> documents &amp; vehicle</a></dd>
+                <dt>Driver</dt><dd><a href="<%= base %>/drivers/<%= user.id %>"><span class="badge badge-<%= driver.verification_status %>"><%= driver.verification_status %></span> documents &amp; vehicle</a></dd>
                 <% } %>
             </dl>
         </section>
@@ -82,7 +82,7 @@
 
         <% if (user.id !== currentUser.id) { %>
         <section class="card">
-            <form method="post" action="/users/<%= user.id %>/status" data-confirm="<%= user.status === "active" ? "Suspend " + (user.name || user.email) + "? They will be signed out." : "Reinstate " + (user.name || user.email) + "?" %>">
+            <form method="post" action="<%= base %>/users/<%= user.id %>/status" data-confirm="<%= user.status === "active" ? "Suspend " + (user.name || user.email) + "? They will be signed out." : "Reinstate " + (user.name || user.email) + "?" %>">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input type="hidden" name="back" value="user">
                 <input type="hidden" name="status" value="<%= user.status === "active" ? "suspended" : "active" %>">

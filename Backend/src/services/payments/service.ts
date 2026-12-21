@@ -73,6 +73,7 @@ export function checkout(
     riderId: number,
     { method, returnUrl, baseUrl }: { method: Exclude<PaymentMethod, "cash">; returnUrl?: string; baseUrl: string }
 ): { payment: PaymentRow; checkoutUrl: string } {
+    if (!config.payments.onlineEnabled) throw new AppError("VALIDATION_FAILED", "Card and UPI payments aren't available yet.");
     const ride = ridesRepo.get(rideId);
     if (!ride || ride.rider_id !== riderId) throw new AppError("RIDE_NOT_FOUND", "Ride not found.");
     const payment = repo.forRide(rideId);

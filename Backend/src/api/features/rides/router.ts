@@ -5,6 +5,7 @@ import * as chat from "../../../services/chat/service.ts";
 import * as ratings from "../../../services/ratings/service.ts";
 import * as fare from "../../../services/rides/fare.ts";
 import type { RideRow } from "../../../lib/types.ts";
+import * as security from "../../../lib/security.ts";
 import { requireReady } from "../../core/auth.ts";
 import { createModule } from "../../core/route.ts";
 import { IdParams, PageQuery, PaymentMethod, VehicleType, page, toPage } from "../../core/schemas.ts";
@@ -14,6 +15,8 @@ import { Estimate, Ride, RideEnvelope, TripBody, toRide } from "./schemas.ts";
 const { router, add } = createModule();
 const tags = ["Rides"];
 const riderOnly = requireReady("rider");
+const oneMinute = 60_000;
+const tenMinutes = 10 * oneMinute;
 const driverOnly = requireReady("driver");
 
 // ---- Rider ----
@@ -24,7 +27,7 @@ add(
         path: "/rides/estimate",
         summary: "Route, fare and ETA for every vehicle type",
         tags,
-        before: [riderOnly],
+        before: [riderOnly, security.rateLimit({ windowMs: tenMinutes, max: 60 })],
         body: TripBody,
         response: Estimate,
         errors: [403]
@@ -38,7 +41,7 @@ add(
         path: "/rides",
         summary: "Book a ride (the fare is computed on the server)",
         tags,
-        before: [riderOnly],
+        before: [riderOnly, security.rateLimit({ windowMs: tenMinutes, max: 20 })],
         idempotent: true,
         body: TripBody.extend({
             vehicleType: VehicleType.optional(),
@@ -180,6 +183,7 @@ add(
         path: "/rides/:id/messages",
         summary: "Send a chat message (from acceptance until the trip ends)",
         tags: ["Chat"],
+        before: [security.rateLimit({ windowMs: oneMinute, max: 40 })],
         params: IdParams,
         body: z.object({
             text: z.string({ message: "Type a message first." }).trim().min(1, "Type a message first.").max(chat.MAX_LENGTH)
@@ -246,6 +250,7 @@ add(
         summary: "Follow a shared ride (no sign-in; no phone numbers or OTP)",
         tags: ["Safety"],
         auth: false,
+        before: [security.rateLimit({ windowMs: oneMinute, max: 60 })],
         params: z.object({ token: z.string().min(10).max(64) }),
         errors: [404]
     },

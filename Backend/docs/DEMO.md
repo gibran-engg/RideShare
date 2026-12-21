@@ -16,7 +16,7 @@ You'll show four things:
 
 | Item | Notes |
 |---|---|
-| **Node.js 22.18 or newer** (24 recommended) | Check with `node -v`. The backend is TypeScript that Node runs directly, so older versions won't start it. |
+| **Node.js 24** | Check with `node -v`. The backend is TypeScript that Node runs directly, so older versions won't start it. |
 | A desktop browser (Chrome or Edge) | The demo runs in the browser at phone width. No phone or app install is needed. |
 | **Internet access** | Map tiles, place search and routes come from online map services (Ola Maps with a key, OpenStreetMap without). |
 

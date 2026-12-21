@@ -1,7 +1,7 @@
 <%- include("partials/head", { wide: true }) %>
 <div class="page-head">
     <div>
-        <p class="eyebrow"><a href="/drivers">Drivers</a> / #<%= driver.user_id %></p>
+        <p class="eyebrow"><a href="<%= base %>/drivers">Drivers</a> / #<%= driver.user_id %></p>
         <h1><%= driver.name %></h1>
     </div>
     <span class="badge badge-<%= driver.verification_status %>"><%= driver.verification_status %></span>
@@ -39,9 +39,9 @@
                     <% if (!file) { %>
                     <p class="empty">Not uploaded</p>
                     <% } else if (file.endsWith(".pdf")) { %>
-                    <a class="btn btn-ghost" href="/documents/<%= file %>" target="_blank" rel="noopener">Open PDF</a>
+                    <a class="btn btn-ghost" href="<%= base %>/documents/<%= file %>" target="_blank" rel="noopener">Open PDF</a>
                     <% } else { %>
-                    <a href="/documents/<%= file %>" target="_blank" rel="noopener"><img class="doc-preview" src="/documents/<%= file %>" alt="<%= label %> for <%= driver.name %>"></a>
+                    <a href="<%= base %>/documents/<%= file %>" target="_blank" rel="noopener"><img class="doc-preview" src="<%= base %>/documents/<%= file %>" alt="<%= label %> for <%= driver.name %>"></a>
                     <% } %>
                 </div>
                 <% } %>
@@ -60,12 +60,12 @@
         <% if (driver.verification_status !== "approved") { %>
         <section class="card highlight">
             <h2>Decision</h2>
-            <form method="post" action="/drivers/<%= driver.user_id %>/approve" data-confirm="Approve <%= driver.name %> to drive?">
+            <form method="post" action="<%= base %>/drivers/<%= driver.user_id %>/approve" data-confirm="Approve <%= driver.name %> to drive?">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <button class="btn btn-success btn-block" type="submit">Approve driver</button>
             </form>
             <% if (driver.verification_status === "pending") { %>
-            <form class="form mt" method="post" action="/drivers/<%= driver.user_id %>/reject">
+            <form class="form mt" method="post" action="<%= base %>/drivers/<%= driver.user_id %>/reject">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <label>Reason for rejection
                     <textarea name="reason" required maxlength="300" placeholder="e.g. Licence photo is blurry, please re-upload."></textarea>

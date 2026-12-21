@@ -1,0 +1,22 @@
+# Render Blueprint: one free web service, built from the Dockerfile.
+# Dashboard -> New -> Blueprint -> pick this repository. See Backend/docs/deploy.md.
+services:
+    - type: web
+      name: rideshare
+      runtime: docker
+      plan: free
+      dockerfilePath: ./Dockerfile
+      healthCheckPath: /api/v1/health
+      envVars:
+          # A public demo with fake data: shows the test-account sign-in and seeds demo data at start-up.
+          - key: DEMO_MODE
+            value: "true"
+          - key: SESSION_SECRET
+            generateValue: true
+          - key: PAYMENT_WEBHOOK_SECRET
+            generateValue: true
+          # Optional. Without these the maps use OpenStreetMap.
+          - key: OLA_MAPS_API_KEY
+            sync: false
+          - key: VITE_OLA_MAPS_API_KEY
+            sync: false

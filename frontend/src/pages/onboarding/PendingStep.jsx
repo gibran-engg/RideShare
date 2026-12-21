@@ -5,12 +5,14 @@ export function PendingStep({ me }) {
     <div>
       <Steps current={3} />
       <div className="mt-10 text-center">
-        <i className="ri-time-line text-5xl" />
-        <h1 className="mt-3 text-2xl font-semibold">We&apos;re checking your documents</h1>
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-50 text-3xl text-brand-600 ring-8 ring-brand-50/60">
+          <i className="ri-time-line" />
+        </span>
+        <h1 className="mt-5 text-2xl font-semibold tracking-tight">We&apos;re checking your documents</h1>
         <p className="mt-2 text-neutral-600">
           This usually takes a few hours. This screen updates by itself, and we&apos;ll text {me.user.phone} when you&apos;re approved.
         </p>
-        <div className="mt-6 rounded-2xl bg-neutral-50 p-4 text-left text-sm">
+        <div className="card mt-6 space-y-1.5 p-4 text-left text-sm">
           <p>
             <span className="text-neutral-500">Vehicle:</span> {me.driver?.vehicle.color} {me.driver?.vehicle.make} {me.driver?.vehicle.model} ({me.driver?.vehicle.year})
           </p>

@@ -40,7 +40,7 @@ export default function History() {
 
   if (rating) {
     return (
-      <div className="relative h-full bg-neutral-100">
+      <div className="relative h-full bg-canvas">
         <RateRide
           ride={rating}
           onDone={() => {
@@ -55,10 +55,10 @@ export default function History() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-2 border-b border-neutral-100 p-4">
-        <Link to="/home" aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full text-xl hover:bg-neutral-100">
+        <Link to="/home" aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 text-xl transition hover:bg-neutral-100">
           <i className="ri-arrow-left-line" />
         </Link>
-        <h1 className="text-xl font-semibold">{isDriver ? 'Trips & earnings' : 'Your rides'}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{isDriver ? 'Trips & earnings' : 'Your rides'}</h1>
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         {earnings && (
@@ -68,9 +68,9 @@ export default function History() {
               ['7 days', earnings.week],
               ['All time', earnings.total],
             ].map(([label, bucket]) => (
-              <div key={label} className="rounded-2xl bg-neutral-50 p-3">
-                <p className="text-lg font-semibold">{rupees(bucket.amount)}</p>
-                <p className="text-xs text-neutral-500">
+              <div key={label} className={`rounded-2xl border p-3 ${label === 'Today' ? 'border-brand-200 bg-brand-50' : 'border-neutral-200 bg-neutral-50'}`}>
+                <p className="num text-lg font-semibold">{rupees(bucket.amount)}</p>
+                <p className="eyebrow mt-0.5 !text-[9px] !tracking-[0.08em]">
                   {label} · {bucket.trips} trips
                 </p>
               </div>
@@ -81,37 +81,39 @@ export default function History() {
         {!loading && !items.length && <p className="mt-10 text-center text-neutral-500">{isDriver ? 'No trips yet. Go online to start earning.' : 'No rides yet.'}</p>}
         <ul className="space-y-3">
           {items.map((ride) => (
-            <li key={ride.id} className="rounded-2xl border border-neutral-100 p-4">
+            <li key={ride.id} className="card p-4">
               <div className="flex items-start gap-3">
-                <i className={`${VEHICLE_ICONS[ride.vehicleType]} mt-1 text-2xl`} />
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-xl">
+                  <i className={VEHICLE_ICONS[ride.vehicleType]} />
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
                     {shortPlace(ride.pickup.name)} → {shortPlace(ride.drop.name)}
                   </p>
-                  <p className="text-sm text-neutral-500">{dateTime(ride.times.completed || ride.times.cancelled || ride.times.requested)}</p>
+                  <p className="num text-xs text-neutral-500">{dateTime(ride.times.completed || ride.times.cancelled || ride.times.requested)}</p>
                   <p className="text-sm">
-                    <span className={ride.status === 'cancelled' ? 'text-red-600' : 'text-neutral-600'}>{ride.statusLabel}</span>
+                    <span className={ride.status === 'cancelled' ? 'font-medium text-red-600' : 'font-medium text-emerald-600'}>{ride.statusLabel}</span>
                     {pricingBadge(ride.pricing) && <span className="ml-2 text-xs text-amber-700">{pricingBadge(ride.pricing)}</span>}
                   </p>
                 </div>
-                <p className="font-semibold">
+                <p className="num font-semibold">
                   {ride.status !== 'cancelled' ? rupees(ride.fare) : ride.cancellationFee ? rupees(ride.cancellationFee) : <span className="text-sm font-normal text-neutral-500">No charge</span>}
                 </p>
               </div>
               <div className="mt-2 flex items-center gap-4 text-sm">
                 {ride.myRating && (
-                  <span className="text-amber-600">
+                  <span className="text-amber-500">
                     You rated {'★'.repeat(ride.myRating.stars)}
-                    <span className="text-neutral-300">{'★'.repeat(5 - ride.myRating.stars)}</span>
+                    <span className="text-neutral-200">{'★'.repeat(5 - ride.myRating.stars)}</span>
                   </span>
                 )}
                 {ride.status === 'completed' && !ride.myRating && (
-                  <button className="font-medium underline" onClick={() => setRating(ride)}>
+                  <button className="font-medium text-brand-600 underline decoration-brand-300 underline-offset-4" onClick={() => setRating(ride)}>
                     Rate this ride
                   </button>
                 )}
                 {(ride.status === 'completed' || ride.cancellationFee > 0) && (
-                  <Link className="underline" to={`/receipt/${ride.id}`}>
+                  <Link className="font-medium text-brand-600 underline decoration-brand-300 underline-offset-4" to={`/receipt/${ride.id}`}>
                     Receipt
                   </Link>
                 )}

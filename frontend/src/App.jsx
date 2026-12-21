@@ -12,7 +12,12 @@ import Track from './pages/Track'
 import Welcome from './pages/Welcome'
 
 function Loading() {
-  return <div className="flex h-full items-center justify-center text-neutral-500">Loading…</div>
+  return <div className="flex h-full flex-col items-center justify-center gap-3">
+      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-neutral-100">
+        <span className="block h-full w-1/3 animate-scan rounded-full bg-gradient-to-r from-brand-500 to-signal-500" />
+      </span>
+      <span className="eyebrow">Loading</span>
+    </div>
 }
 
 /** An account whose only Auth0 role is "admin" belongs on the admin website, not in onboarding. */

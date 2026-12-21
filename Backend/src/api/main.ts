@@ -18,7 +18,7 @@ export function start(port: number = config.ports.api): Promise<http.Server> {
 }
 
 /** Finish in-flight requests, then close the database (Ctrl+C, or the platform stopping us). */
-function shutdownOn(server: http.Server): void {
+export function shutdownOn(server: http.Server): void {
     let stopping = false;
     const stop = (signal: string) => {
         if (stopping) return;

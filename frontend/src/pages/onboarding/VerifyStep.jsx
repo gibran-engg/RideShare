@@ -36,11 +36,11 @@ export function VerifyStep({ me, onSaved }) {
   return (
     <form onSubmit={submit}>
       <Steps current={1} />
-      <h1 className="mb-1 text-2xl font-semibold">Enter the code</h1>
+      <h1 className="mb-1 text-[28px] font-semibold tracking-tight">Enter the code</h1>
       <p className="mb-6 text-neutral-600">We sent a 6-digit code to {me.user.phone}.</p>
-      {me.devSms && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Development: {me.devSms}</p>}
+      {me.devSms && <p className="num mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Development: {me.devSms}</p>}
       <input
-        className="input mb-4 text-center font-mono text-2xl tracking-[0.5em]"
+        className="input num mb-4 py-4 text-center text-3xl tracking-[0.5em]"
         inputMode="numeric"
         autoComplete="one-time-code"
         maxLength={6}
@@ -49,11 +49,11 @@ export function VerifyStep({ me, onSaved }) {
         aria-label="SMS code"
       />
       <ErrorText error={error} />
-      {notice && <p className="mt-2 text-sm text-green-700">{notice}</p>}
+      {notice && <p className="mt-2 text-sm text-emerald-700">{notice}</p>}
       <button className="btn-primary mt-4 w-full" disabled={busy || code.length !== 6}>
         Verify
       </button>
-      <button type="button" className="mt-3 w-full py-2 text-sm underline" onClick={resend}>
+      <button type="button" className="mt-3 w-full py-2 text-sm font-medium text-brand-600 underline decoration-brand-300 underline-offset-4" onClick={resend}>
         Send a new code
       </button>
     </form>

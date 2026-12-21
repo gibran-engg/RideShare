@@ -46,7 +46,7 @@
         var source = new EventSource(liveUrl);
         source.addEventListener("refresh", reload);
         source.addEventListener("signed-out", function () {
-            window.location.href = "/login";
+            window.location.href = (document.body.getAttribute("data-base") || "") + "/login";
         });
         var indicator = document.querySelector("[data-live-indicator]");
         source.onopen = function () { if (indicator) indicator.classList.add("on"); };

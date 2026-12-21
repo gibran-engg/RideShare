@@ -26,7 +26,7 @@ export function ProfileStep({ me, onSaved }) {
   return (
     <form onSubmit={submit}>
       <Steps current={0} />
-      <h1 className="mb-1 text-2xl font-semibold">Welcome{me.user.name ? `, ${me.user.name.split(' ')[0]}` : ''}!</h1>
+      <h1 className="mb-1 text-[28px] font-semibold tracking-tight">Welcome{me.user.name ? `, ${me.user.name.split(' ')[0]}` : ''}!</h1>
       <p className="mb-6 text-neutral-600">How will you use RideShare?</p>
       <div className="mb-5 grid grid-cols-2 gap-3">
         {[
@@ -39,9 +39,11 @@ export function ProfileStep({ me, onSaved }) {
             disabled={Boolean(me.user.role) && me.user.role !== value}
             aria-pressed={role === value}
             onClick={() => setRole(value)}
-            className={`rounded-2xl border-2 p-4 text-left transition disabled:opacity-40 ${role === value ? 'border-black bg-neutral-50' : 'border-neutral-200'}`}
+            className={`rounded-2xl border p-4 text-left transition disabled:opacity-40 ${role === value ? 'border-brand-600 bg-brand-50 ring-4 ring-brand-100' : 'border-neutral-200 bg-white hover:border-neutral-300'}`}
           >
-            <i className={`${icon} text-2xl`} />
+            <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl ${role === value ? 'bg-brand-600 text-white' : 'bg-neutral-100'}`}>
+              <i className={icon} />
+            </span>
             <p className="mt-2 font-semibold">{label}</p>
             <p className="text-xs text-neutral-500">{hint}</p>
           </button>

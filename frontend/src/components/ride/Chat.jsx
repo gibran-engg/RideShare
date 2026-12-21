@@ -60,24 +60,26 @@ export default function Chat({ rideId, role, otherName, canSend, refreshKey, onC
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-white" role="dialog" aria-label={`Chat with ${otherName}`}>
       <div className="flex items-center gap-2 border-b border-neutral-100 p-4">
-        <button onClick={onClose} aria-label="Close chat" className="flex h-10 w-10 items-center justify-center rounded-full text-xl hover:bg-neutral-100">
+        <button onClick={onClose} aria-label="Close chat" className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 text-xl transition hover:bg-neutral-100">
           <i className="ri-arrow-left-line" />
         </button>
         <div>
-          <p className="font-semibold">{otherName}</p>
-          <p className="text-xs text-neutral-500">Messages stay in the app; your number is never shared.</p>
+          <p className="font-semibold tracking-tight">{otherName}</p>
+          <p className="flex items-center gap-1 text-xs text-neutral-500">
+            <i className="ri-lock-line" /> Messages stay in the app; your number is never shared.
+          </p>
         </div>
       </div>
-      <div ref={listRef} className="flex flex-1 flex-col gap-2 overflow-y-auto bg-neutral-50 p-4">
+      <div ref={listRef} className="flex flex-1 flex-col gap-2 overflow-y-auto bg-canvas p-4">
         {!messages.length && <p className="m-auto text-sm text-neutral-500">No messages yet. Say hello!</p>}
         {messages.map((message) => (
-          <div key={message.id} className={`max-w-[80%] rounded-2xl px-3 py-2 ${message.mine ? 'self-end rounded-br-sm bg-black text-white' : 'self-start rounded-bl-sm bg-white shadow-sm'}`}>
+          <div key={message.id} className={`max-w-[80%] animate-fade-up rounded-2xl px-3.5 py-2 ${message.mine ? 'self-end rounded-br-md bg-brand-600 text-white shadow-glow' : 'self-start rounded-bl-md border border-neutral-200 bg-white shadow-sm'}`}>
             <p className="whitespace-pre-wrap break-words">{message.body}</p>
-            <p className={`mt-0.5 text-[10px] ${message.mine ? 'text-neutral-300' : 'text-neutral-400'}`}>{dateTime(message.sentAt)}</p>
+            <p className={`num mt-0.5 text-[10px] ${message.mine ? 'text-brand-200' : 'text-neutral-400'}`}>{dateTime(message.sentAt)}</p>
           </div>
         ))}
       </div>
-      {error && <p className="bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
       {canSend ? (
         <div className="border-t border-neutral-100 p-3">
           <div className="mb-2 flex gap-2 overflow-x-auto pb-1">

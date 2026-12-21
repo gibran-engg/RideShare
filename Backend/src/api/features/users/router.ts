@@ -21,8 +21,10 @@ export function me(userId: number, roles?: readonly string[]) {
         rating: ratings.summary(user.id),
         next,
         ...(roles ? { isAdmin: roles.includes("admin") } : {}),
-        // In development the OTP SMS isn't really sent, so show it in the app.
-        ...(!config.isProduction && next === "verify" ? { devSms: sms.latestForUser(user.id, 1)[0]?.message ?? null } : {})
+        // In development and the fake-data demo the OTP SMS isn't really sent, so show it in the app.
+        ...((!config.isProduction || config.demoMode) && next === "verify"
+            ? { devSms: sms.latestForUser(user.id, 1)[0]?.message ?? null }
+            : {})
     };
 }
 

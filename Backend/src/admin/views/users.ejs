@@ -1,7 +1,7 @@
 <%- include("partials/head", { wide: true }) %>
 <div class="page-head"><h1>Users</h1></div>
 
-<form class="search" method="get" action="/users">
+<form class="search" method="get" action="<%= base %>/users">
     <input type="search" name="q" value="<%= search %>" placeholder="Search name, email or phone" aria-label="Search users">
     <select name="role" aria-label="Role" data-autosubmit>
         <option value="">All roles</option>
@@ -22,7 +22,7 @@
         <% for (const user of users) { %>
         <tr>
             <td>
-                <a href="/users/<%= user.id %>"><strong><%= user.name || "(no name)" %></strong></a>
+                <a href="<%= base %>/users/<%= user.id %>"><strong><%= user.name || "(no name)" %></strong></a>
                 <br><span class="muted small"><%= user.email %></span>
             </td>
             <td class="small"><%= user.phone || "-" %><% if (user.phone && !user.phone_verified) { %> <span class="badge badge-pending">unverified</span><% } %></td>
@@ -36,7 +36,7 @@
             <td><span class="badge badge-<%= user.status %>"><%= user.status %></span></td>
             <td class="right">
                 <% if (user.id !== currentUser.id) { %>
-                <form class="inline-form" method="post" action="/users/<%= user.id %>/status" data-confirm="<%= user.status === "active" ? "Suspend " + (user.name || user.email) + "? They will be signed out." : "Reinstate " + (user.name || user.email) + "?" %>">
+                <form class="inline-form" method="post" action="<%= base %>/users/<%= user.id %>/status" data-confirm="<%= user.status === "active" ? "Suspend " + (user.name || user.email) + "? They will be signed out." : "Reinstate " + (user.name || user.email) + "?" %>">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="status" value="<%= user.status === "active" ? "suspended" : "active" %>">
                     <button class="btn btn-sm <%= user.status === "active" ? "btn-ghost" : "" %>" type="submit"><%= user.status === "active" ? "Suspend" : "Reinstate" %></button>

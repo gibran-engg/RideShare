@@ -39,7 +39,7 @@ The system context diagram is in `docs/architecture/`.
 
 ## Run it
 
-You need **Node.js 22.18+** (24 recommended; the backend is TypeScript that Node runs directly).
+You need **Node.js 24** (the backend is TypeScript that Node runs directly).
 
 ```bash
 npm install
@@ -61,7 +61,7 @@ Sign-in uses **Auth0** once `AUTH0_*` is set in `.env` ([docs/auth0-setup.md](do
 
 In development, SMS codes are printed in the terminal and also shown on the verify screen.
 
-> Dev sign-in lets anyone sign in as any test account, and `npm start` runs the same dev launcher as `npm run dev`. Use this setup on your own machine only.
+> Dev sign-in lets anyone sign in as any test account, so use `npm run dev` on your own machine only. A public demo has to be fake-data only (see [deploy.md](docs/deploy.md)).
 
 ### Troubleshooting
 
@@ -177,11 +177,12 @@ src/
 │   ├── saved-places/       service.ts  repository.ts
 │   └── activity/           service.ts (timeline from domain events)  repository.ts
 ├── lib/                    config, errors (codes + AppError), events, types, pagination, idempotency (storage), sms, audit, sessions, CSRF, view helpers
-├── db/                     index.ts (connection, transactions, migration runner)  migrations/*.sql
+├── server.ts               One server for deployment: web app + API + /admin + /oauth behind PUBLIC_URL (npm start)
+├── db/                     index.ts (connection, transactions, migration runner)  migrations/*.sql  seed.ts (demo data)
 └── mock-oauth/             Dev-only OpenID Connect provider
 views/, public/             layout partials, error page, styles and browser script for the server-rendered pages
-scripts/                    dev.ts (runs API + admin + dev sign-in), seed.ts, reset.ts, migrate.ts
+scripts/                    dev.ts (runs API + admin + dev sign-in on separate ports), reset.ts, migrate.ts
 tests/                      domain, services, features, api-v1 and e2e tests + helpers/
-docs/                       decision.md (decision log), DEMO.md, auth0-setup.md, architecture/ (system context diagram)
+docs/                       decision.md (decision log), DEMO.md, deploy.md, auth0-setup.md, architecture/ (system context diagram)
 data/                       local SQLite database and uploads (git-ignored)
 ```

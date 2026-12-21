@@ -5,7 +5,7 @@
 
 <div class="filters">
     <% for (const [value, label] of [["", "All"], ["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"]]) { %>
-    <a class="btn btn-sm <%= status === value ? "" : "btn-ghost" %>" href="/drivers<%= value ? "?status=" + value : "" %>"><%= label %></a>
+    <a class="btn btn-sm <%= status === value ? "" : "btn-ghost" %>" href="<%= base %>/drivers<%= value ? "?status=" + value : "" %>"><%= label %></a>
     <% } %>
 </div>
 
@@ -19,7 +19,7 @@
         <tbody>
         <% for (const driver of drivers) { %>
         <tr>
-            <td><a href="/drivers/<%= driver.user_id %>"><%= driver.name %></a><br><span class="muted small"><%= driver.phone %></span></td>
+            <td><a href="<%= base %>/drivers/<%= driver.user_id %>"><%= driver.name %></a><br><span class="muted small"><%= driver.phone %></span></td>
             <td><%= h.vehicleLabel(driver.vehicle_type) %> · <%= driver.vehicle_make %> <%= driver.vehicle_model %><br><span class="mono small"><%= driver.vehicle_plate %></span></td>
             <td class="mono small"><%= driver.license_number %></td>
             <td class="muted small"><%= h.dateTime(driver.submitted_at) %></td>
@@ -28,7 +28,7 @@
                 <% if (driver.is_online) { %><span class="badge badge-online">online</span><% } %>
                 <% if (driver.user_status === "suspended") { %><span class="badge badge-suspended">suspended</span><% } %>
             </td>
-            <td class="right"><a class="btn btn-sm <%= driver.verification_status === "pending" ? "" : "btn-ghost" %>" href="/drivers/<%= driver.user_id %>"><%= driver.verification_status === "pending" ? "Review" : "View" %></a></td>
+            <td class="right"><a class="btn btn-sm <%= driver.verification_status === "pending" ? "" : "btn-ghost" %>" href="<%= base %>/drivers/<%= driver.user_id %>"><%= driver.verification_status === "pending" ? "Review" : "View" %></a></td>
         </tr>
         <% } %>
         </tbody>

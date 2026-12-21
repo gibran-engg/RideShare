@@ -9,7 +9,7 @@ export function Stars({ value, onChange, size = 'text-3xl' }) {
           aria-checked={value === star}
           aria-label={`${star} star${star > 1 ? 's' : ''}`}
           onClick={() => onChange?.(star)}
-          className={`${size} ${star <= value ? 'text-amber-500' : 'text-neutral-300'}`}
+          className={`${size} transition active:scale-90 ${star <= value ? 'text-amber-400' : 'text-neutral-200'}`}
         >
           <i className="ri-star-fill" />
         </button>

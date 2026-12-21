@@ -4,14 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><%= typeof title !== "undefined" ? title + " · " : "" %><%= appName %></title>
-    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/static/styles.css">
-    <script src="/static/app.js" defer></script>
+    <link rel="icon" href="<%= base %>/static/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="<%= base %>/static/styles.css">
+    <script src="<%= base %>/static/app.js" defer></script>
 </head>
-<body class="<%= typeof bodyClass !== "undefined" ? bodyClass : "" %>"<% if (typeof live !== "undefined" && live) { %> data-live="/events"<% } %>>
+<body data-base="<%= base %>" class="<%= typeof bodyClass !== "undefined" ? bodyClass : "" %>"<% if (typeof live !== "undefined" && live) { %> data-live="<%= base %>/events"<% } %>>
 <% if (typeof bare === "undefined" || !bare) { %>
 <header class="topbar">
-    <a class="brand" href="/">
+    <a class="brand" href="<%= base %>/">
         <span class="brand-mark">R</span>
         <span>RideShare</span>
         <% if (appName.includes("Admin")) { %><span class="brand-tag">admin</span><% } %>

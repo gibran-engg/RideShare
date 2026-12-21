@@ -1,23 +1,17 @@
 /**
- * Adds demo data for local development. Safe to run more than once.
+ * Demo data: the accounts and past rides on the dev sign-in page. Safe to run more than once.
  * The seeded emails match the quick-pick accounts on the dev sign-in page.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import config from "../src/lib/config.ts";
-import * as db from "../src/db/index.ts";
-import * as drivers from "../src/services/drivers/service.ts";
-import * as savedPlaces from "../src/services/saved-places/service.ts";
-import * as users from "../src/services/users/service.ts";
-import type { PaymentMethod, Point, Role, UserRow, VehicleType } from "../src/lib/types.ts";
-
-if (config.isProduction) {
-    console.error("Refusing to seed demo data in production.");
-    process.exit(1);
-}
-
-db.open();
+import config from "../lib/config.ts";
+import { isMain } from "../lib/is-main.ts";
+import * as db from "../db/index.ts";
+import * as drivers from "../services/drivers/service.ts";
+import * as savedPlaces from "../services/saved-places/service.ts";
+import * as users from "../services/users/service.ts";
+import type { PaymentMethod, Point, Role, UserRow, VehicleType } from "../lib/types.ts";
 
 // Around Ghatkopar / Vidyavihar, Mumbai (the default service area).
 const SPOTS = {
@@ -246,31 +240,58 @@ function seedHistory(rider: UserRow, driver: UserRow): number {
     return trips.length;
 }
 
-const rider = ensureUser({ email: "rider@example.test", name: "Asha Rider", phone: "+919800000001", role: "rider" });
+/**
+ * Adds the demo accounts and a few past rides. Safe to run more than once. Refuses to run in
+ * production unless DEMO_MODE=true (a public demo with fake data).
+ */
+export function seed({ quiet = false }: { quiet?: boolean } = {}): void {
+    if (config.isProduction && !config.demoMode) {
+        throw new Error("Refusing to seed demo data in production (set DEMO_MODE=true for a fake-data demo).");
+    }
+    db.open();
 
-const driver = ensureUser({ email: "driver@example.test", name: "Ravi Driver", phone: "+919800000002", role: "driver" });
-ensureDriver(
-    driver,
-    { license: "MH0220190012345", type: "car", make: "Maruti Suzuki", model: "Dzire", plate: "MH 02 AB 1234", color: "White", year: 2021 },
-    "approved",
-    SPOTS.ghatkopar
-);
+    const rider = ensureUser({ email: "rider@example.test", name: "Asha Rider", phone: "+919800000001", role: "rider" });
 
-const pending = ensureUser({ email: "pending.driver@example.test", name: "Priya Pending", phone: "+919800000003", role: "driver" });
-ensureDriver(
-    pending,
-    { license: "MH0320210054321", type: "auto", make: "Bajaj", model: "RE Compact", plate: "MH 03 CD 5678", color: "Green", year: 2022 },
-    "pending",
-    SPOTS.vidyavihar
-);
+    const driver = ensureUser({ email: "driver@example.test", name: "Ravi Driver", phone: "+919800000002", role: "driver" });
+    ensureDriver(
+        driver,
+        {
+            license: "MH0220190012345",
+            type: "car",
+            make: "Maruti Suzuki",
+            model: "Dzire",
+            plate: "MH 02 AB 1234",
+            color: "White",
+            year: 2021
+        },
+        "approved",
+        SPOTS.ghatkopar
+    );
 
-const trips = seedHistory(rider, driver);
-if (!savedPlaces.list(rider.id).length) {
-    savedPlaces.save(rider.id, { label: "Home", ...SPOTS.ghatkopar });
-    savedPlaces.save(rider.id, { label: "Work", ...SPOTS.bkc });
-}
+    const pending = ensureUser({ email: "pending.driver@example.test", name: "Priya Pending", phone: "+919800000003", role: "driver" });
+    ensureDriver(
+        pending,
+        {
+            license: "MH0320210054321",
+            type: "auto",
+            make: "Bajaj",
+            model: "RE Compact",
+            plate: "MH 03 CD 5678",
+            color: "Green",
+            year: 2022
+        },
+        "pending",
+        SPOTS.vidyavihar
+    );
 
-console.log(`
+    const trips = seedHistory(rider, driver);
+    if (!savedPlaces.list(rider.id).length) {
+        savedPlaces.save(rider.id, { label: "Home", ...SPOTS.ghatkopar });
+        savedPlaces.save(rider.id, { label: "Work", ...SPOTS.bkc });
+    }
+
+    if (!quiet) {
+        console.log(`
 Seeded demo data:
   Rider              rider@example.test${trips ? `   (${trips} past rides with payments)` : ""}
   Driver (approved)  driver@example.test   (car, near Ghatkopar)
@@ -279,3 +300,14 @@ Seeded demo data:
 Sign in with "Dev sign-in" and pick one of these accounts. With Auth0 configured, sign in with
 the users you created in your Auth0 tenant instead (see docs/auth0-setup.md).
 `);
+    }
+}
+
+if (isMain(import.meta.url)) {
+    try {
+        seed();
+    } catch (err) {
+        console.error((err as Error).message);
+        process.exit(1);
+    }
+}

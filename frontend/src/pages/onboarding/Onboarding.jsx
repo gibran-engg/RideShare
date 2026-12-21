@@ -28,9 +28,12 @@ export default function Onboarding() {
   if (!me) return null
   return (
     <div className="h-full overflow-y-auto px-6 pb-10 pt-8">
-      <div className="mb-6 flex items-center justify-between">
-        <p className="text-2xl font-bold tracking-tight">RideShare</p>
-        <button className="text-sm text-neutral-500 underline" onClick={signOut}>
+      <div className="mb-7 flex items-center justify-between">
+        <span className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink font-mono text-sm font-bold text-white">R</span>
+          <span className="text-lg font-semibold tracking-tight">RideShare</span>
+        </span>
+        <button className="text-sm font-medium text-neutral-500 transition hover:text-ink" onClick={signOut}>
           Sign out
         </button>
       </div>

@@ -41,8 +41,8 @@ export default function PlaceSearch({ title, near, savedPlaces = [], onSelect, o
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-white" role="dialog" aria-label={title}>
-      <div className="flex items-center gap-2 border-b border-neutral-100 p-4">
-        <button onClick={onClose} aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full text-xl hover:bg-neutral-100">
+      <div className="flex animate-fade-up items-center gap-2 border-b border-neutral-100 p-4">
+        <button onClick={onClose} aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 text-xl transition hover:bg-neutral-100">
           <i className="ri-arrow-left-line" />
         </button>
         <input autoFocus className="input" placeholder={title} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={title} />
@@ -51,8 +51,8 @@ export default function PlaceSearch({ title, near, savedPlaces = [], onSelect, o
         {extraOptions}
         {!query &&
           savedPlaces.map((place) => (
-            <button key={place.id} onClick={() => onSelect({ name: place.name, lat: place.lat, lng: place.lng })} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-neutral-50">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100">
+            <button key={place.id} onClick={() => onSelect({ name: place.name, lat: place.lat, lng: place.lng })} className="flex w-full items-center gap-3 rounded-2xl px-2 py-3 text-left transition hover:bg-neutral-50">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand-600">
                 <i className={place.label === 'Home' ? 'ri-home-4-fill' : place.label === 'Work' ? 'ri-briefcase-4-fill' : 'ri-bookmark-fill'} />
               </span>
               <span>
@@ -68,16 +68,16 @@ export default function PlaceSearch({ title, near, savedPlaces = [], onSelect, o
           <button
             key={`${place.lat},${place.lng},${index}`}
             onClick={() => onSelect({ name: place.name, lat: place.lat, lng: place.lng, address: place.address })}
-            className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-neutral-50"
+            className="flex w-full items-center gap-3 rounded-2xl px-2 py-3 text-left transition hover:bg-neutral-50"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-100">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700">
               <i className="ri-map-pin-2-fill" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{place.name}</span>
               <span className="block truncate text-sm text-neutral-500">{place.area || place.address}</span>
             </span>
-            {place.distanceKm != null && <span className="shrink-0 text-xs text-neutral-500">{place.distanceKm} km</span>}
+            {place.distanceKm != null && <span className="num shrink-0 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">{place.distanceKm} km</span>}
           </button>
         ))}
       </div>

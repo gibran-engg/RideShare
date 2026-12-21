@@ -1,3 +1,4 @@
+import config from "../../lib/config.ts";
 import { AppError } from "../../lib/errors.ts";
 import { bus } from "../../lib/events.ts";
 import * as repo from "./repository.ts";
@@ -51,9 +52,26 @@ export function requireApproved(userId: number): DriverRow {
 }
 
 /** Latest GPS position reported by the driver's phone or browser. */
+// No car does this: a "teleport" between two reports means a faked GPS position. Not enforced in the demo,
+// where drivers pick their position by hand.
+const MAX_PLAUSIBLE_KMH = 250;
+const JUMP_CHECK_WINDOW_MS = 10 * 60 * 1000;
+
+function rejectImpossibleJump(driver: DriverRow | null, point: Point): void {
+    if (config.demoMode || !config.isProduction) return;
+    if (!driver || driver.lat == null || driver.lng == null || !driver.location_updated_at) return;
+    const elapsedMs = Date.now() - Date.parse(`${driver.location_updated_at.replace(" ", "T")}Z`);
+    if (!(elapsedMs >= 0) || elapsedMs > JUMP_CHECK_WINDOW_MS) return;
+    const km = geo.haversineKm({ lat: driver.lat, lng: driver.lng }, point);
+    const hours = Math.max(elapsedMs, 1000) / 3_600_000;
+    if (km > 0.5 && km / hours > MAX_PLAUSIBLE_KMH)
+        throw new AppError("VALIDATION_FAILED", "That location doesn't look right. Check your GPS.");
+}
+
 export function setLocation(userId: number, point: Point): void {
     requireApproved(userId);
     if (!geo.isPoint(point)) throw new AppError("VALIDATION_FAILED", "Invalid location.");
+    rejectImpossibleJump(repo.get(userId), point);
     repo.setLocation(userId, point.lat, point.lng);
     bus.emit("driver.location_updated", { userId });
 }

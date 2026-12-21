@@ -30,17 +30,17 @@ function olaWorks() {
 }
 
 const MARKER_STYLES = {
-  cab: { className: 'h-7 w-7 bg-black text-white text-sm', icon: 'ri-taxi-fill' },
-  driver: { className: 'h-9 w-9 bg-black text-white text-lg ring-4 ring-white', icon: 'ri-car-fill' },
-  pickup: { className: 'h-6 w-6 bg-green-600 text-white text-xs ring-4 ring-white', icon: 'ri-user-fill' },
-  drop: { className: 'h-6 w-6 bg-black text-white text-xs ring-4 ring-white rounded-md', icon: 'ri-flag-fill' },
-  request: { className: 'h-8 w-8 bg-amber-400 text-black text-base ring-2 ring-white', icon: 'ri-user-location-fill' },
+  cab: { className: 'h-7 w-7 bg-white text-ink text-sm ring-1 ring-neutral-200', icon: 'ri-taxi-fill' },
+  driver: { className: 'h-10 w-10 bg-brand-600 text-white text-lg ring-4 ring-white shadow-glow', icon: 'ri-car-fill' },
+  pickup: { className: 'h-6 w-6 bg-emerald-500 text-white text-xs ring-4 ring-white', icon: 'ri-user-fill' },
+  drop: { className: 'h-6 w-6 bg-ink text-white text-xs ring-4 ring-white rounded-md', icon: 'ri-flag-fill' },
+  request: { className: 'h-8 w-8 bg-amber-400 text-ink text-base ring-4 ring-white', icon: 'ri-user-location-fill' },
 }
 
 function markerElement(kind, title) {
   const style = MARKER_STYLES[kind] || MARKER_STYLES.cab
   const element = document.createElement('div')
-  element.className = `${style.className} rounded-full shadow-lg flex items-center justify-center`
+  element.className = `${style.className} rounded-full shadow-float flex items-center justify-center`
   element.title = title || ''
   element.innerHTML = `<i class="${style.icon}"></i>`
   return element
@@ -112,8 +112,8 @@ export default function MapView({ markers = [], route = null, fit = null, onLoca
       const onStyle = () => {
         if (cancelled || map.getSource('route')) return
         map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
-        map.addLayer({ id: 'route-casing', type: 'line', source: 'route', paint: { 'line-color': '#ffffff', 'line-width': 9 } })
-        map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#111111', 'line-width': 5 } })
+        map.addLayer({ id: 'route-casing', type: 'line', source: 'route', paint: { 'line-color': '#ffffff', 'line-width': 10 } })
+        map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#4F46E5', 'line-width': 5 } })
         setReady(true)
       }
       if (map.isStyleLoaded()) onStyle()

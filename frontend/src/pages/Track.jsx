@@ -51,11 +51,11 @@ export default function Track() {
     <div className="relative h-full">
       <MapView markers={markers} fit={fit} padding={{ top: 60, bottom: 240, left: 40, right: 40 }} />
       <div className="sheet">
-        <p className="text-sm font-semibold tracking-tight">RideShare · live trip</p>
-        {error && <p className="mt-2 text-red-600">{error}</p>}
+        <p className="eyebrow flex items-center gap-2"><span className="live-dot" /> RideShare · live trip</p>
+        {error && <p className="mt-2 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {ride && (
           <>
-            <h1 className="mt-1 text-xl font-semibold">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight">
               {ride.riderFirstName || 'Your contact'}
               {STATUS_TEXT[ride.status] || ''}
             </h1>
@@ -64,7 +64,7 @@ export default function Track() {
             </p>
             {ride.driver && (
               <p className="mt-2 text-sm text-neutral-600">
-                {ride.driver.name} · {ride.driver.vehicle} · <span className="font-mono font-semibold">{ride.driver.plate}</span>
+                {ride.driver.name} · {ride.driver.vehicle} · <span className="num rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">{ride.driver.plate}</span>
               </p>
             )}
             <p className="mt-3 text-xs text-neutral-500">{active ? 'Updates every few seconds.' : 'This trip has ended.'} In an emergency, call 112.</p>

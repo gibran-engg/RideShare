@@ -1,6 +1,7 @@
 import express from "express";
 import type { Request } from "express";
 import { z } from "zod";
+import config from "../../../lib/config.ts";
 import * as payments from "../../../services/payments/service.ts";
 import { requireReady } from "../../core/auth.ts";
 import { registry } from "../../core/openapi.ts";
@@ -10,6 +11,8 @@ import { CheckoutBody, Payment, WebhookEvent, toPayment } from "./schemas.ts";
 
 /** Origin the client used to reach the API (the web app's origin when proxied through Vite). */
 function requestOrigin(req: Request): string {
+    // On a single public address, never trust the Host header for a URL we hand out.
+    if (config.singleHost) return config.urls.api;
     return `${req.protocol}://${req.get("host")}`;
 }
 

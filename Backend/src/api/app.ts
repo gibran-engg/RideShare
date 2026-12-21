@@ -2,6 +2,7 @@ import express from "express";
 import swaggerUi from "swagger-ui-express";
 import * as activity from "../services/activity/service.ts";
 import config from "../lib/config.ts";
+import * as security from "../lib/security.ts";
 import * as db from "../db/index.ts";
 import { errorHandler, notFound, requestContext } from "./core/errors.ts";
 import { openApiDocument } from "./core/openapi.ts";
@@ -35,6 +36,10 @@ app.use(requestContext);
 app.use("/api/v1", webhookRouter);
 app.use(express.json({ limit: "100kb" }));
 
+// A generous per-IP ceiling for everything; the routes that cost money or can be abused have their own, tighter limits.
+const apiLimit = security.rateLimit({ windowMs: 60_000, max: config.rateLimitPerMinute });
+app.use(["/api/v1", "/api"], apiLimit);
+
 app.get("/", (req, res) => {
     res.json({
         message: "Welcome to RideShare API",
@@ -58,7 +63,8 @@ app.use("/api/v1", v1);
 app.use("/api", v1);
 
 // The test-mode checkout page (sign-in no longer goes through the API: the apps talk to Auth0 directly).
-app.use(mockCheckout);
+// Only where online payments are enabled (never in a real deployment with the test provider).
+if (config.payments.onlineEnabled) app.use(mockCheckout);
 
 app.use(notFound);
 app.use(errorHandler);

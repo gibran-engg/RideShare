@@ -4,6 +4,7 @@ import * as drivers from "../../../services/drivers/service.ts";
 import * as rides from "../../../services/rides/service.ts";
 import * as users from "../../../services/users/service.ts";
 import * as ratings from "../../../services/ratings/service.ts";
+import * as security from "../../../lib/security.ts";
 import { requireReady } from "../../core/auth.ts";
 import { createModule } from "../../core/route.ts";
 import { LatLng, Ok } from "../../core/schemas.ts";
@@ -61,7 +62,7 @@ add(
         path: "/driver/location",
         summary: "Report the driver's GPS position",
         tags,
-        before: [driverOnly],
+        before: [driverOnly, security.rateLimit({ windowMs: 60_000, max: 30 })],
         body: LatLng,
         response: Ok
     },

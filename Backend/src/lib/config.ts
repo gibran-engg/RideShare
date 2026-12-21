@@ -10,6 +10,13 @@ dotenv.config({ path: path.join(ROOT_DIR, ".env"), quiet: true });
 
 const env = process.env;
 const isProduction = env.NODE_ENV === "production";
+// A public demo (fake data only): shows the dev sign-in with test accounts and seeds demo data at start-up.
+const demoMode = env.DEMO_MODE === "true";
+
+/** Path part of a URL without a trailing slash: "" for http://localhost:3002, "/admin" for https://host/admin. */
+export function basePath(url: string): string {
+    return new URL(url).pathname.replace(/\/+$/, "");
+}
 
 function port(name: string, fallback: number): number {
     return Number.parseInt(env[name] || "", 10) || fallback;
@@ -46,15 +53,26 @@ function secret(name: string): string {
 
 // Auth0 tenant, e.g. "dev-abc123.us.auth0.com" (with or without https://).
 const auth0Domain = (env.AUTH0_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/+$/, "");
-const auth0Enabled = Boolean(auth0Domain && env.AUTH0_AUDIENCE && env.AUTH0_APP_CLIENT_ID);
-if (isProduction && !auth0Enabled) throw new Error("AUTH0_DOMAIN, AUTH0_AUDIENCE and AUTH0_APP_CLIENT_ID must be set in production.");
+// Demo mode always uses the test sign-in, even if Auth0 settings are lying around in .env.
+const auth0Enabled = !demoMode && Boolean(auth0Domain && env.AUTH0_AUDIENCE && env.AUTH0_APP_CLIENT_ID);
+if (isProduction && !demoMode && !auth0Enabled) {
+    throw new Error(
+        "AUTH0_DOMAIN, AUTH0_AUDIENCE and AUTH0_APP_CLIENT_ID must be set in production (or DEMO_MODE=true for a fake-data demo)."
+    );
+}
 
 // The dev provider stands in for Auth0 only while Auth0 isn't configured, so the API trusts exactly one issuer.
-const mockOAuthEnabled = !isProduction && !auth0Enabled && env.MOCK_OAUTH_ENABLED !== "false";
+// In production it is only allowed in demo mode.
+const mockOAuthEnabled = (!isProduction || demoMode) && !auth0Enabled && env.MOCK_OAUTH_ENABLED !== "false";
 
-const apiUrl = env.API_URL || `http://${devHost}:${ports.api}`;
-const webUrl = (env.WEB_URL || `http://localhost:${ports.web}`).replace(/\/$/, "");
-const mockOAuthUrl = env.MOCK_OAUTH_URL || `http://${devHost}:${ports.mockOAuth}`;
+// One public address (PUBLIC_URL, or the one Render provides) puts everything behind a single host:
+// the web app and API at the root, the admin site at /admin and the dev sign-in at /oauth.
+// Without it, development uses one port per service.
+const publicUrl = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
+const apiUrl = env.API_URL || publicUrl || `http://${devHost}:${ports.api}`;
+const webUrl = (env.WEB_URL || publicUrl || `http://localhost:${ports.web}`).replace(/\/$/, "");
+const mockOAuthUrl = env.MOCK_OAUTH_URL || (publicUrl ? `${publicUrl}/oauth` : `http://${devHost}:${ports.mockOAuth}`);
+const adminUrl = (env.ADMIN_APP_URL || (publicUrl ? `${publicUrl}/admin` : `http://localhost:${ports.admin}`)).replace(/\/$/, "");
 const auth0Issuer = `https://${auth0Domain}/`;
 
 const maptilerKey = env.MAPTILER_KEY || "";
@@ -65,6 +83,9 @@ export type AppKey = "app" | "admin";
 
 const config = {
     isProduction,
+    demoMode,
+    /** True when one server hosts everything behind a single public address. */
+    singleHost: Boolean(publicUrl),
     ports,
     devHost,
     urls: {
@@ -72,11 +93,15 @@ const config = {
         api: apiUrl,
         // The web app (Vite in development). It signs in with Auth0 (or the dev provider) straight from the browser.
         web: webUrl,
-        admin: env.ADMIN_APP_URL || `http://localhost:${ports.admin}`,
+        admin: adminUrl,
         mockOAuth: mockOAuthUrl
     },
+    /** Requests per minute one IP may make to the API (tests raise it). */
+    rateLimitPerMinute: Number(env.RATE_LIMIT_PER_MINUTE) || 600,
     databasePath: path.resolve(ROOT_DIR, env.DATABASE_PATH || "data/rideshare.db"),
     uploadDir: path.resolve(ROOT_DIR, env.UPLOAD_DIR || "data/uploads"),
+    /** The built web app (frontend/dist), served by the single-host server. */
+    webDist: path.resolve(ROOT_DIR, env.WEB_DIST || "../frontend/dist"),
     sessionSecret: secret("SESSION_SECRET"),
     /**
      * Who signs users in and issues the JWT access tokens the API accepts: Auth0, or the dev
@@ -124,6 +149,9 @@ const config = {
     },
     payments: {
         provider: env.PAYMENT_PROVIDER || "mock",
+        // Card and UPI need a real provider. The test-mode checkout lets the payer approve their own payment,
+        // so outside development and the fake-data demo only cash is accepted until one is wired in.
+        onlineEnabled: !isProduction || demoMode || (env.PAYMENT_PROVIDER || "mock") !== "mock",
         // Signs the payment gateway's callbacks (webhook-style), so a forged "paid" is rejected.
         webhookSecret: secret("PAYMENT_WEBHOOK_SECRET"),
         currency: "INR"

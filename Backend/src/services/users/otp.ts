@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import config from "../../lib/config.ts";
 import * as sms from "../../lib/sms.ts";
 import * as repo from "./repository.ts";
 
@@ -6,8 +7,9 @@ const TTL_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 30 * 1000;
 
+/** Keyed with the server secret: a leaked database can't be used to brute-force the 1,000,000 possible codes offline. */
 function hash(code: string): string {
-    return crypto.createHash("sha256").update(code).digest("hex");
+    return crypto.createHmac("sha256", config.sessionSecret).update(code).digest("hex");
 }
 
 /** Sends a 6-digit phone verification code. Returns false if asked again too soon. */
@@ -17,7 +19,7 @@ export function issue(userId: number, phone: string): boolean {
 
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
     repo.replaceOtp(userId, phone, hash(code), Date.now() + TTL_MS);
-    sms.send({ userId, phone, message: `${code} is your RideShare verification code. It expires in 5 minutes.` });
+    sms.send({ userId, phone, message: `${code} is your RideShare verification code. It expires in 5 minutes.`, sensitive: true });
     return true;
 }
 

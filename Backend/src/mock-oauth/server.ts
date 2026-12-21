@@ -5,21 +5,25 @@
  *   refresh_token), /jwks, /userinfo, /oauth/revoke.
  * ID tokens and access tokens are RS256 JWTs signed with a key generated at startup. Access tokens
  * carry the API audience and the same roles claim the Auth0 Post-Login Action adds. Anyone can sign
- * in as any email, so it refuses to start in production (and isn't used once Auth0 is configured).
+ * in as any email, so it is off in production unless DEMO_MODE=true (fake data only), and isn't used once Auth0 is configured.
  */
 import crypto from "node:crypto";
 import express from "express";
 import type { Response } from "express";
-import config from "../lib/config.ts";
+import config, { basePath } from "../lib/config.ts";
 import { isMain } from "../lib/is-main.ts";
 import type { AppKey } from "../lib/config.ts";
 
-if (config.isProduction || !config.oauth.mock.enabled) {
-    console.error("mock-oauth is a development tool and is disabled (NODE_ENV=production or MOCK_OAUTH_ENABLED=false).");
+if (!config.oauth.mock.enabled) {
+    console.error(
+        "mock-oauth is a development tool and is disabled (production without DEMO_MODE, Auth0 configured, or MOCK_OAUTH_ENABLED=false)."
+    );
     process.exit(1);
 }
 
 const ISSUER = config.urls.mockOAuth;
+// "" on its own port, "/oauth" when the single-host server mounts it.
+const BASE = basePath(ISSUER);
 const AUDIENCE = config.identity.audience;
 const ROLES_CLAIM = config.identity.rolesClaim;
 const CODE_TTL_MS = 60 * 1000;
@@ -237,7 +241,7 @@ app.get("/authorize", (req, res) => {
     const samples = SAMPLE_ACCOUNTS[client.appKey]
         .map(
             (account) => `
-            <form method="post" action="/authorize" class="account">
+            <form method="post" action="${BASE}/authorize" class="account">
                 ${hidden}
                 <input type="hidden" name="email" value="${escapeHtml(account.email)}">
                 <input type="hidden" name="name" value="${escapeHtml(account.name)}">
@@ -249,50 +253,60 @@ app.get("/authorize", (req, res) => {
         )
         .join("");
 
-    // Styled like the web app: a phone-width white column on a grey page, black buttons, rounded corners.
+    // Styled like the web app: a phone-width column on a dotted page, dark grid header, indigo accents.
+    // (The page's CSP allows no external fonts, so it uses the system font stack.)
     res.send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0B1020">
 <title>Sign in · RideShare</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; background: #e5e5e5; color: #171717; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
-  .frame { max-width: 460px; min-height: 100vh; margin: 0 auto; background: #fff; box-shadow: 0 20px 25px -5px rgba(0,0,0,.1), 0 8px 10px -6px rgba(0,0,0,.1); display: flex; flex-direction: column; }
-  header { background: #000; color: #fff; padding: 56px 24px 40px; }
-  header .brand { font-size: 2rem; font-weight: 700; letter-spacing: -.025em; margin: 0 0 8px; }
-  header p { margin: 0; color: #d4d4d4; }
-  main { flex: 1; margin-top: -24px; background: #fff; border-radius: 24px 24px 0 0; padding: 24px 24px 32px; }
-  h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 4px; }
-  .sub { color: #737373; font-size: .875rem; margin: 0 0 16px; }
-  .note { background: #fffbeb; color: #92400e; border-radius: 12px; padding: 10px 14px; font-size: .8rem; margin-bottom: 16px; }
+  body { margin: 0; background: #F3F4FA; background-image: radial-gradient(rgba(79,70,229,.14) 1px, transparent 1px); background-size: 22px 22px; color: #0B1020; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .frame { max-width: 460px; min-height: 100vh; margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px rgba(11,16,32,.06), 0 30px 80px -20px rgba(11,16,32,.35); display: flex; flex-direction: column; }
+  header { color: #fff; padding: 56px 24px 48px; background-color: #0B1020; background-image: radial-gradient(60% 60% at 85% 0%, rgba(99,102,241,.55), transparent 70%), radial-gradient(50% 50% at 0% 100%, rgba(34,211,238,.28), transparent 70%), linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px); background-size: auto, auto, 32px 32px, 32px 32px; }
+  header .tag { display: inline-block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #C7CDFF; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); border-radius: 9999px; padding: 4px 12px; margin: 0 0 16px; }
+  header .brand { font-size: 2.25rem; font-weight: 650; letter-spacing: -.03em; margin: 0 0 6px; line-height: 1.05; }
+  header .brand span { background: linear-gradient(90deg, #A3ABFF, #22D3EE); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { margin: 0; color: #CBD1E1; }
+  main { flex: 1; margin-top: -24px; background: #fff; border-radius: 28px 28px 0 0; padding: 28px 24px 32px; position: relative; box-shadow: 0 -10px 40px -12px rgba(11,16,32,.28); }
+  h1 { font-size: 1.4rem; font-weight: 650; letter-spacing: -.02em; margin: 0 0 4px; }
+  .sub { color: #6B7592; font-size: .875rem; margin: 0 0 16px; }
+  .note { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400e; border-radius: 12px; padding: 10px 14px; font-size: .8rem; margin-bottom: 16px; }
   .account { margin: 0 0 8px; }
-  .account button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid #e5e5e5; background: #fff; color: inherit; font: inherit; cursor: pointer; transition: transform .1s; }
-  .account button:hover { border-color: #000; background: #fafafa; }
+  .account button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border-radius: 16px; border: 1px solid #E1E5F0; background: #fff; color: inherit; font: inherit; cursor: pointer; transition: transform .1s, border-color .15s, background .15s, box-shadow .15s; box-shadow: 0 1px 2px rgba(11,16,32,.04); }
+  .account button:hover { border-color: #A3ABFF; background: #EEF0FF; box-shadow: 0 0 0 4px #E0E4FF; }
   .account button:active { transform: scale(.98); }
-  .avatar { flex: none; width: 44px; height: 44px; border-radius: 9999px; background: #262626; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+  .avatar { flex: none; width: 44px; height: 44px; border-radius: 9999px; background: linear-gradient(135deg, #6366F1, #06B6D4); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; }
   .who { display: grid; gap: 1px; min-width: 0; }
-  .who strong { font-weight: 600; } .who span { color: #737373; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; }
-  .who em { color: #a3a3a3; font-size: .75rem; font-style: normal; }
-  .or { display: flex; align-items: center; gap: 12px; color: #a3a3a3; font-size: .75rem; margin: 20px 0 16px; }
-  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid #e5e5e5; }
-  label { display: block; font-size: .875rem; font-weight: 500; color: #525252; margin-bottom: 12px; }
-  input[type=email], input[type=text] { display: block; width: 100%; margin-top: 4px; padding: 12px 16px; border-radius: 12px; border: 1px solid transparent; background: #f5f5f5; color: inherit; font: inherit; font-size: 1rem; outline: none; }
-  input[type=email]:focus, input[type=text]:focus { border-color: #000; background: #fff; }
-  .go { width: 100%; padding: 12px 16px; border: 0; border-radius: 12px; background: #000; color: #fff; font: inherit; font-weight: 600; cursor: pointer; transition: transform .1s; }
+  .who strong { font-weight: 600; } .who span { color: #6B7592; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; }
+  .who em { color: #4F46E5; font-size: .7rem; font-style: normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; }
+  .or { display: flex; align-items: center; gap: 12px; color: #98A1BB; font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 22px 0 16px; }
+  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid #E1E5F0; }
+  label { display: block; font-size: .8125rem; font-weight: 500; color: #4E5772; margin-bottom: 12px; }
+  input[type=email], input[type=text] { display: block; width: 100%; margin-top: 6px; padding: 12px 16px; border-radius: 16px; border: 1px solid #E1E5F0; background: #F7F8FC; color: inherit; font: inherit; font-size: 1rem; outline: none; transition: border-color .15s, box-shadow .15s, background .15s; }
+  input[type=email]:focus, input[type=text]:focus { border-color: #6366F1; background: #fff; box-shadow: 0 0 0 4px #E0E4FF; }
+  .go { width: 100%; padding: 14px 16px; border: 0; border-radius: 16px; background: #4F46E5; color: #fff; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 10px 24px -8px rgba(79,70,229,.55); transition: transform .1s, background .15s; }
+  .go:hover { background: #4338CA; }
   .go:active { transform: scale(.98); }
 </style></head>
 <body><div class="frame">
   <header>
-    <p class="brand">RideShare</p>
+    <span class="tag mono">Test sign-in</span>
+    <p class="brand">Ride<span>Share</span></p>
     <p>Signing in to ${escapeHtml(client.appKey === "admin" ? "RideShare Admin" : "the RideShare app")}</p>
   </header>
   <main>
     <h1>Choose a test account</h1>
     <p class="sub">Pick one to sign in, or enter any email.</p>
-    <div class="note">Development mode: Auth0 isn't configured, so this local page stands in for it. Set AUTH0_* in Backend/.env for real sign-in.</div>
+    <div class="note">${
+        config.demoMode
+            ? "Demo mode: pick a test account to look around. Everything here is fake data."
+            : "Development mode: Auth0 isn't configured, so this local page stands in for it. Set AUTH0_* in Backend/.env for real sign-in."
+    }</div>
     ${samples}
     <div class="or">or use another email</div>
-    <form method="post" action="/authorize">
+    <form method="post" action="${BASE}/authorize">
       ${hidden}
       <label>Email <input type="email" name="email" required placeholder="you@example.test"></label>
       <label>Name <input type="text" name="name" placeholder="Your name"></label>

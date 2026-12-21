@@ -185,6 +185,9 @@ export async function request(riderId: number, input: RideRequest): Promise<Ride
     const { pickup, drop } = resolveTrip(input.pickup, input.drop);
     if (!fare.isVehicleType(input.vehicleType)) throw new AppError("VALIDATION_FAILED", "Please choose a vehicle type.");
     const paymentMethod = input.paymentMethod ?? "cash";
+    if (paymentMethod !== "cash" && !config.payments.onlineEnabled) {
+        throw new AppError("VALIDATION_FAILED", "Card and UPI payments aren't available yet. Please pay in cash.");
+    }
 
     // Price is always computed on the server, never taken from the app: the quote the rider was shown
     // (kept server-side), or a fresh one if it expired. The pricing segment is fixed now.
@@ -403,6 +406,8 @@ export function sos(rideId: number, userId: number): RideRow {
     return updated;
 }
 
+const SHARE_GRACE_MS = 60 * 60 * 1000;
+
 /** A link the rider can send to family or friends to follow the trip live (no sign-in needed). */
 export function shareLink(rideId: number, riderId: number): string {
     const ride = getForParticipant(rideId, riderId);
@@ -419,6 +424,12 @@ export function sharedRide(token: string) {
     const ride = token ? repo.getByShareToken(token) : null;
     if (!ride) throw new AppError("RIDE_NOT_FOUND", "This trip link isn't valid.");
     const active = isActive(ride.status);
+    // A link stops working an hour after the trip ends, so old links don't keep exposing who drove whom where.
+    if (!active) {
+        const ended = Date.parse(`${(ride.completed_at || ride.cancelled_at || "").replace(" ", "T")}Z`);
+        if (!Number.isFinite(ended) || Date.now() - ended > SHARE_GRACE_MS)
+            throw new AppError("RIDE_NOT_FOUND", "This trip link has expired.");
+    }
     return {
         status: ride.status,
         riderFirstName: (ride.rider_name || "").split(" ")[0] || null,

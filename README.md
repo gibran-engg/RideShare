@@ -24,7 +24,7 @@ Why things are built the way they are: [`Backend/docs/decision.md`](Backend/docs
 
 ## Run it
 
-Needs **Node.js 22.18+** (24 recommended).
+Needs **Node.js 24** (`.nvmrc` is included; the backend is TypeScript that Node runs directly).
 
 Terminal 1, the API (port 3000), admin site (3002) and dev sign-in (4000):
 
@@ -58,6 +58,29 @@ Use one browser tab for the rider and another for the driver. If the browser can
 
 - `Backend/.env`: `OLA_MAPS_API_KEY` (from Krutrim **Maps Credentials**), and `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_APP_CLIENT_ID` (+ admin client) for real Auth0 sign-in. See `Backend/.env.example` and [`Backend/docs/auth0-setup.md`](Backend/docs/auth0-setup.md). In your Auth0 application, add `http://localhost:5173/auth` to **Allowed Callback URLs** and `http://localhost:5173` to **Allowed Web Origins**, and enable the Google connection.
 - `frontend/.env`: `VITE_OLA_MAPS_API_KEY` for the map tiles. Without Ola, search, routes and tiles fall back to OpenStreetMap.
+
+## Deploy
+
+One container serves everything (web app, API, admin site and, in demo mode, test sign-in) behind one address. There's a [`Dockerfile`](Dockerfile) and a Render blueprint ([`render.yaml`](render.yaml)); the step-by-step guide is [`Backend/docs/deploy.md`](Backend/docs/deploy.md). To try the single-server mode locally:
+
+```bash
+cd frontend && npm ci && npm run build
+cd ../Backend && npm ci
+PUBLIC_URL=http://localhost:3000 DEMO_MODE=true npm start
+```
+
+Then open http://localhost:3000 (admin console at `/admin`).
+
+## Security and known limits
+
+Built in: Auth0 sign-in with PKCE, RS256 JWTs checked against the issuer and audience, role checks on every route, CSRF protection on the admin site, signed payment webhooks, upload content checks, per-route rate limits, a CSP and other security headers on the web app, and a dependency audit in CI.
+
+Not production-ready yet, on purpose, and worth knowing:
+
+- **Payments:** card and UPI use a test-mode provider, so a real deployment accepts cash only. A real gateway (Razorpay) is the next step.
+- **SMS:** phone codes are logged, not sent, until an SMS provider (Twilio, MSG91) is added. In a real deployment the codes are hidden from the logs and the database.
+- **Storage:** data lives in SQLite and uploads on local disk, so run one instance and use a persistent disk. Render's free tier wipes both on every deploy. Documents and phone numbers are not encrypted at rest and there is no data-deletion flow yet.
+- **Demo mode** lets anyone sign in as anyone (admin included). It refuses to start on a database that has non-`@example.test` accounts.
 
 ## Checks
 

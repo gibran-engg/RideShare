@@ -1,6 +1,6 @@
 <%- include("partials/head") %>
 <section class="card narrow">
-    <a class="brand" href="/">
+    <a class="brand" href="<%= base %>/">
         <span class="brand-mark">R</span>
         <span>RideShare</span>
         <span class="brand-tag">admin</span>
@@ -15,7 +15,7 @@
 
     <div class="stack">
     <% for (const provider of providers) { %>
-        <a class="provider-btn <%= provider.id === "mock" ? "provider-dev" : "" %>" href="/auth/<%= provider.id %><%= returnTo ? "?returnTo=" + encodeURIComponent(returnTo) : "" %>">
+        <a class="provider-btn <%= provider.id === "mock" ? "provider-dev" : "" %>" href="<%= base %>/auth/<%= provider.id %><%= returnTo ? "?returnTo=" + encodeURIComponent(returnTo) : "" %>">
             <% if (provider.id === "mock") { %><span aria-hidden="true">🧪</span><% } %> Continue with <%= provider.label %>
         </a>
     <% } %>

@@ -1,10 +1,12 @@
 /** SOS: alerts RideShare support and offers to call 112. */
 export function SosDialog({ onAlert, onClose, alerted }) {
   return (
-    <div className="absolute inset-0 z-50 flex items-end bg-black/50" role="alertdialog" aria-label="Emergency">
-      <div className="w-full rounded-t-3xl bg-white p-5">
-        <h3 className="mb-2 text-xl font-semibold text-red-600">
-          <i className="ri-alarm-warning-fill mr-2" />
+    <div className="absolute inset-0 z-50 flex items-end bg-ink/60 backdrop-blur-[2px]" role="alertdialog" aria-label="Emergency">
+      <div className="w-full animate-sheet-in rounded-t-[28px] bg-white p-5 pt-6 shadow-pop">
+        <h3 className="mb-2 flex items-center gap-2 text-xl font-semibold tracking-tight text-red-600">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-xl">
+            <i className="ri-alarm-warning-fill" />
+          </span>
           Emergency help
         </h3>
         <p className="mb-4 text-sm text-neutral-600">

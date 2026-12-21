@@ -208,40 +208,43 @@ export default function DriverHome() {
               <RatingText rating={rider?.rating} />
             </div>
             <div className="text-right">
-              <p className="text-lg font-semibold">{rupees(ride.fare)}</p>
-              <p className="text-xs text-neutral-500">{ride.paymentMethod === 'cash' ? 'Cash' : ride.paymentMethod.toUpperCase()}</p>
+              <p className="num text-xl font-semibold">{rupees(ride.fare)}</p>
+              <p className="eyebrow">{ride.paymentMethod === 'cash' ? 'Cash' : ride.paymentMethod}</p>
             </div>
           </div>
-          {pricingBadge(ride.pricing) && <p className="chip mt-2 bg-amber-100 text-amber-800">{pricingBadge(ride.pricing)}</p>}
+          {pricingBadge(ride.pricing) && <p className="chip mt-2 !border-amber-200 !bg-amber-50 text-amber-800 hover:!bg-amber-50">{pricingBadge(ride.pricing)}</p>}
 
-          <div className="mt-3 space-y-1 text-sm">
-            <p>
-              <i className="ri-checkbox-blank-circle-fill mr-2 text-[10px] text-green-600" />
-              {ride.pickup.name}
-            </p>
-            <p>
-              <i className="ri-checkbox-blank-fill mr-2 text-[10px]" />
-              {ride.drop.name}
-            </p>
+          <div className="mt-4 rounded-2xl border border-neutral-200 bg-neutral-50 p-3.5 text-sm">
+            <div className="relative space-y-3 pl-6">
+              <span className="absolute bottom-2 left-[7px] top-2 w-px bg-neutral-300" />
+              <p className="relative">
+                <span className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-full border-[3px] border-emerald-500 bg-white" />
+                {ride.pickup.name}
+              </p>
+              <p className="relative">
+                <span className="absolute -left-6 top-1 h-3.5 w-3.5 rounded-sm bg-ink" />
+                {ride.drop.name}
+              </p>
+            </div>
           </div>
 
           <div className="mt-4 grid grid-cols-3 gap-2">
-            <a className="btn-secondary flex-col gap-0 py-2 text-xs" href={directionsUrl(ride.status === 'in_progress' ? ride.drop : ride.pickup)} target="_blank" rel="noreferrer">
-              <i className="ri-navigation-line text-xl" />
+            <a className="btn-secondary flex-col gap-0.5 !rounded-2xl py-2.5 text-xs" href={directionsUrl(ride.status === 'in_progress' ? ride.drop : ride.pickup)} target="_blank" rel="noreferrer">
+              <i className="ri-navigation-line text-xl text-brand-600" />
               Navigate
             </a>
             <button
-              className="btn-secondary relative flex-col gap-0 py-2 text-xs"
+              className="btn-secondary relative flex-col gap-0.5 !rounded-2xl py-2.5 text-xs"
               onClick={() => {
                 setChatOpen(true)
                 setUnread(false)
               }}
             >
-              <i className="ri-chat-3-line text-xl" />
+              <i className="ri-chat-3-line text-xl text-brand-600" />
               Chat
               {unread && <span className="absolute right-3 top-2 h-2.5 w-2.5 rounded-full bg-red-600" aria-label="New message" />}
             </button>
-            <button className="btn-secondary flex-col gap-0 py-2 text-xs text-red-600" onClick={() => setSosOpen(true)}>
+            <button className="btn-secondary flex-col gap-0.5 !rounded-2xl py-2.5 text-xs !text-red-600" onClick={() => setSosOpen(true)}>
               <i className="ri-alarm-warning-line text-xl" />
               SOS
             </button>
@@ -266,7 +269,7 @@ export default function DriverHome() {
               <div className="flex gap-2">
                 <input
                   id="otp"
-                  className="input text-center font-mono text-2xl tracking-[0.5em]"
+                  className="input num text-center text-2xl tracking-[0.5em]"
                   inputMode="numeric"
                   maxLength={4}
                   value={otp}
@@ -276,7 +279,7 @@ export default function DriverHome() {
                   Start trip
                 </button>
               </div>
-              <p className="mt-1 text-xs text-neutral-500">Codes expire after 15 minutes; after 3 wrong tries the rider gets a new one.</p>
+              <p className="mt-2 text-xs text-neutral-500">Codes expire after 15 minutes; after 3 wrong tries the rider gets a new one.</p>
             </form>
           )}
           {ride.status === 'in_progress' && (
@@ -286,7 +289,7 @@ export default function DriverHome() {
           )}
           <ErrorText error={error} />
           {['accepted', 'arrived'].includes(ride.status) && (
-            <button className="mt-3 w-full py-2 text-sm font-medium text-red-600" onClick={() => setCancelOpen(true)}>
+            <button className="mt-3 w-full rounded-xl py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50" onClick={() => setCancelOpen(true)}>
               Can&apos;t make it? Release ride
             </button>
           )}
@@ -294,47 +297,47 @@ export default function DriverHome() {
       ) : (
         <div className="sheet">
           <div className="grid grid-cols-4 gap-2 text-center">
-            <Stat label="Today" value={stats ? rupees(stats.earnings.today.amount) : '–'} />
-            <Stat label="Trips today" value={stats ? stats.earnings.today.trips : '–'} />
-            <Stat label="Hours online" value={stats ? stats.hoursOnlineToday : '–'} />
+            <Stat label="Today" value={stats ? rupees(stats.earnings.today.amount) : '–'} highlight />
+            <Stat label="Trips" value={stats ? stats.earnings.today.trips : '–'} />
+            <Stat label="Hours" value={stats ? stats.hoursOnlineToday : '–'} />
             <Stat label="Rating" value={stats?.rating.count ? `${stats.rating.average.toFixed(1)}★` : 'New'} />
           </div>
           <button className={`mt-4 w-full ${online ? 'btn-secondary' : 'btn-success'}`} disabled={busy} onClick={toggleOnline}>
-            <span className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-green-500' : 'bg-white'}`} />
+            <span className={online ? 'live-dot' : 'h-2.5 w-2.5 rounded-full bg-white'} />
             {online ? "You're online · Go offline" : 'Go online'}
           </button>
           {demoLocation && (
-            <p className="mt-2 text-xs text-amber-700">
+            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               Location is off: riders see you at a demo position.{' '}
-              <button className="font-semibold underline" onClick={() => setSettingLocation(true)}>
+              <button className="font-semibold underline underline-offset-2" onClick={() => setSettingLocation(true)}>
                 Set my location
               </button>
             </p>
           )}
-          {notice && <p className="mt-2 rounded-lg bg-neutral-100 px-3 py-2 text-sm">{notice}</p>}
+          {notice && <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-brand-800">{notice}</p>}
           <ErrorText error={error} />
 
           {online && (
             <div className="mt-5">
-              <h3 className="mb-2 font-semibold">Ride requests near you</h3>
-              {!requests.length && <p className="text-sm text-neutral-500">No requests right now. New ones appear here and on the map.</p>}
+              <h3 className="eyebrow mb-2.5">Ride requests near you</h3>
+              {!requests.length && <p className="rounded-2xl border border-dashed border-neutral-300 px-4 py-5 text-center text-sm text-neutral-500">No requests right now. New ones appear here and on the map.</p>}
               <div className="space-y-2">
                 {requests.map((request) => (
-                  <div key={request.id} className="rounded-2xl border-2 border-neutral-100 p-3">
+                  <div key={request.id} className="card animate-fade-up p-3.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate font-medium">{shortPlace(request.pickup.name)}</p>
                         <p className="truncate text-sm text-neutral-500">to {shortPlace(request.drop.name)}</p>
-                        <p className="text-xs text-neutral-500">
+                        <p className="num mt-0.5 text-xs text-neutral-500">
                           {request.pickupDistanceKm} km away · {request.distanceKm} km trip · <RatingText rating={request.rider.rating} />
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="text-lg font-semibold">{rupees(request.fare)}</p>
-                        {pricingBadge(request.pricing) && <p className="text-xs text-amber-700">{pricingBadge(request.pricing)}</p>}
+                        <p className="num text-xl font-semibold">{rupees(request.fare)}</p>
+                        {pricingBadge(request.pricing) && <p className="text-xs font-medium text-amber-700">{pricingBadge(request.pricing)}</p>}
                       </div>
                     </div>
-                    <button className="btn-primary mt-2 w-full py-2" disabled={busy} onClick={() => step(request.id, 'accept')}>
+                    <button className="btn-primary mt-3 w-full py-2.5" disabled={busy} onClick={() => step(request.id, 'accept')}>
                       Accept
                     </button>
                   </div>
@@ -356,11 +359,11 @@ export default function DriverHome() {
   )
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, highlight = false }) {
   return (
-    <div className="rounded-xl bg-neutral-50 px-1 py-2">
-      <p className="font-semibold">{value}</p>
-      <p className="text-[11px] text-neutral-500">{label}</p>
+    <div className={`rounded-2xl border px-1 py-2.5 ${highlight ? 'border-brand-200 bg-brand-50' : 'border-neutral-200 bg-neutral-50'}`}>
+      <p className={`num text-[15px] font-semibold ${highlight ? 'text-brand-700' : ''}`}>{value}</p>
+      <p className="eyebrow mt-0.5 !text-[9px] !tracking-[0.1em]">{label}</p>
     </div>
   )
 }

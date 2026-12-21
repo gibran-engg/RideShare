@@ -24,14 +24,20 @@ export default function AuthCallback() {
     <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
       {error ? (
         <>
-          <p className="text-lg font-semibold">Sign-in didn&apos;t work</p>
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-2xl text-red-600"><i className="ri-error-warning-line" /></span>
+          <p className="text-xl font-semibold tracking-tight">Sign-in didn&apos;t work</p>
           <p className="text-neutral-600">{error}</p>
           <Link to="/" className="btn-primary">
             Try again
           </Link>
         </>
       ) : (
-        <p className="text-neutral-600">Signing you in…</p>
+        <>
+          <span className="h-1.5 w-32 overflow-hidden rounded-full bg-neutral-100">
+            <span className="block h-full w-1/3 animate-scan rounded-full bg-gradient-to-r from-brand-500 to-signal-500" />
+          </span>
+          <p className="eyebrow">Signing you in</p>
+        </>
       )}
     </div>
   )

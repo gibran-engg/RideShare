@@ -33,16 +33,19 @@ export default function RateRide({ ride, onDone }) {
   return (
     <div className="sheet">
       <div className="mb-4 text-center">
-        <p className="text-sm text-neutral-500">{isRider ? 'You arrived' : 'Trip completed'}</p>
-        <p className="text-3xl font-bold">{rupees(ride.fare)}</p>
+        <p className="eyebrow flex items-center justify-center gap-1.5 !text-emerald-600">
+          <i className="ri-checkbox-circle-fill text-base" />
+          {isRider ? 'You arrived' : 'Trip completed'}
+        </p>
+        <p className="num mt-1 text-5xl font-semibold tracking-tight">{rupees(ride.fare)}</p>
         <p className="text-sm text-neutral-500">
           {ride.paymentMethod === 'cash' ? (isRider ? 'Pay your driver in cash' : 'Collect cash from the rider') : ride.paymentMethod.toUpperCase()} ·{' '}
-          <Link className="underline" to={`/receipt/${ride.id}`}>
+          <Link className="font-medium text-brand-600 underline decoration-brand-300 underline-offset-4" to={`/receipt/${ride.id}`}>
             Receipt
           </Link>
         </p>
       </div>
-      <h3 className="mb-2 text-center text-lg font-semibold">How was {firstName(other)}?</h3>
+      <h3 className="mb-2 mt-5 text-center text-lg font-semibold tracking-tight">How was {firstName(other)}?</h3>
       <Stars value={stars} onChange={setStars} />
       {stars > 0 && (
         <>
@@ -55,7 +58,7 @@ export default function RateRide({ ride, onDone }) {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setTags(on ? tags.filter((t) => t !== tag) : [...tags, tag])}
-                  className={`chip ${on ? 'bg-black text-white' : ''}`}
+                  className={`chip ${on ? '!border-brand-600 !bg-brand-600 text-white hover:!bg-brand-600' : ''}`}
                 >
                   {tag}
                 </button>

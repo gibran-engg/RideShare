@@ -14,8 +14,8 @@
             <td><%= entry.actor_name || entry.actor_email || "-" %></td>
             <td class="mono small"><%= entry.action %></td>
             <td class="small">
-                <% if (entry.target_type === "driver") { %><a href="/drivers/<%= entry.target_id %>">driver #<%= entry.target_id %></a>
-                <% } else if (entry.target_type === "ride") { %><a href="/rides/<%= entry.target_id %>">ride #<%= entry.target_id %></a>
+                <% if (entry.target_type === "driver") { %><a href="<%= base %>/drivers/<%= entry.target_id %>">driver #<%= entry.target_id %></a>
+                <% } else if (entry.target_type === "ride") { %><a href="<%= base %>/rides/<%= entry.target_id %>">ride #<%= entry.target_id %></a>
                 <% } else if (entry.target_type) { %><%= entry.target_type %> #<%= entry.target_id %><% } %>
             </td>
             <td class="small muted"><%= entry.details && entry.details !== "{}" ? entry.details : "" %></td>

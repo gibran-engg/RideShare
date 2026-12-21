@@ -2,6 +2,8 @@ import { z } from "zod";
 import * as geo from "../../../services/places/service.ts";
 import * as drivers from "../../../services/drivers/service.ts";
 import { MATCH_RADIUS_KM } from "../../../services/rides/service.ts";
+import { requireReady } from "../../core/auth.ts";
+import * as security from "../../../lib/security.ts";
 import { createModule } from "../../core/route.ts";
 import { LatLng } from "../../core/schemas.ts";
 import { Place, SearchQuery } from "./schemas.ts";
@@ -16,6 +18,7 @@ add(
         path: "/places/search",
         summary: "Search places (biased to the service area, nearest first)",
         tags,
+        before: [requireReady(), security.rateLimit({ windowMs: 60_000, max: 40 })],
         query: SearchQuery,
         response: z.object({ places: z.array(Place) }),
         errors: [503]
@@ -32,6 +35,7 @@ add(
         path: "/places/reverse",
         summary: "Name for a point on the map",
         tags,
+        before: [requireReady(), security.rateLimit({ windowMs: 60_000, max: 60 })],
         query: LatLng,
         response: z.object({ place: Place })
     },

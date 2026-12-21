@@ -47,12 +47,12 @@ export function DriverStep({ me, onSaved }) {
   }
 
   const fileInput = (key, label) => (
-    <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-neutral-300 px-4 py-3">
+    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-dashed border-brand-300 bg-brand-50/50 px-4 py-3 transition hover:bg-brand-50">
       <span>
         <span className="block font-medium">{label}</span>
         <span className="block text-xs text-neutral-500">{files[key]?.name || (resubmitting ? 'Uploaded · choose a file to replace' : 'Photo (JPG/PNG) or PDF, up to 8 MB')}</span>
       </span>
-      <i className="ri-upload-2-line text-xl" />
+      <i className="ri-upload-2-line text-xl text-brand-600" />
       <input
         type="file"
         accept="image/jpeg,image/png,application/pdf"
@@ -66,15 +66,15 @@ export function DriverStep({ me, onSaved }) {
   return (
     <form onSubmit={submit}>
       <Steps current={2} />
-      <h1 className="mb-1 text-2xl font-semibold">Your licence and vehicle</h1>
+      <h1 className="mb-1 text-[28px] font-semibold tracking-tight">Your licence and vehicle</h1>
       <p className="mb-6 text-neutral-600">We check these before you can go online.</p>
       {driver?.verificationStatus === 'rejected' && (
-        <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">
           Changes needed: {driver.rejectionReason}. Update the details below and submit again.
         </p>
       )}
 
-      <h2 className="mb-2 font-semibold">Driving licence</h2>
+      <h2 className="eyebrow mb-2">Driving licence</h2>
       <label className="label" htmlFor="licenseNumber">
         Licence number
       </label>
@@ -85,7 +85,7 @@ export function DriverStep({ me, onSaved }) {
       <input id="licenseExpiry" type="date" min={tomorrowInIndia()} className="input mb-3" value={fields.licenseExpiry} onChange={set('licenseExpiry')} required />
       {fileInput('licenseDoc', 'Photo of your licence')}
 
-      <h2 className="mb-2 mt-6 font-semibold">Vehicle</h2>
+      <h2 className="eyebrow mb-2 mt-7">Vehicle</h2>
       <div className="mb-3 grid grid-cols-3 gap-2">
         {[
           ['bike', 'ri-motorbike-fill', 'Bike'],
@@ -97,7 +97,7 @@ export function DriverStep({ me, onSaved }) {
             type="button"
             aria-pressed={fields.vehicleType === value}
             onClick={() => setFields({ ...fields, vehicleType: value })}
-            className={`rounded-xl border-2 py-3 ${fields.vehicleType === value ? 'border-black' : 'border-neutral-200'}`}
+            className={`rounded-2xl border py-3 transition ${fields.vehicleType === value ? 'border-brand-600 bg-brand-50 text-brand-700 ring-4 ring-brand-100' : 'border-neutral-200 bg-white hover:border-neutral-300'}`}
           >
             <i className={`${icon} text-xl`} />
             <p className="text-sm font-medium">{label}</p>
@@ -136,7 +136,7 @@ export function DriverStep({ me, onSaved }) {
       <input id="vehiclePlate" className="input mb-3 uppercase" placeholder="MH 02 AB 1234" value={fields.vehiclePlate} onChange={set('vehiclePlate')} required />
       {fileInput('rcDoc', 'Photo of the RC')}
 
-      <h2 className="mb-2 mt-6 font-semibold">Insurance</h2>
+      <h2 className="eyebrow mb-2 mt-7">Insurance</h2>
       <label className="label" htmlFor="insuranceExpiry">
         Valid until
       </label>

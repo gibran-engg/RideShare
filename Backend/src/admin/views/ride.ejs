@@ -1,7 +1,7 @@
 <%- include("partials/head", { wide: true }) %>
 <div class="page-head">
     <div>
-        <p class="eyebrow"><a href="/rides">Rides</a> / #<%= ride.id %></p>
+        <p class="eyebrow"><a href="<%= base %>/rides">Rides</a> / #<%= ride.id %></p>
         <h1><%= ride.pickup_name %> → <%= ride.drop_name %></h1>
     </div>
     <span class="badge badge-<%= ride.status %>"><%= h.statusLabel(ride.status) %></span>
@@ -16,8 +16,8 @@
     <section class="card">
         <h2>Trip</h2>
         <dl class="details">
-            <dt>Rider</dt><dd><a href="/users/<%= ride.rider_id %>"><%= ride.rider_name %></a> · <%= ride.rider_phone %></dd>
-            <dt>Driver</dt><dd><% if (ride.driver_id) { %><a href="/users/<%= ride.driver_id %>"><%= ride.driver_name %></a> · <%= ride.driver_phone %> · <span class="mono"><%= ride.vehicle_plate %></span><% } else { %>-<% } %></dd>
+            <dt>Rider</dt><dd><a href="<%= base %>/users/<%= ride.rider_id %>"><%= ride.rider_name %></a> · <%= ride.rider_phone %></dd>
+            <dt>Driver</dt><dd><% if (ride.driver_id) { %><a href="<%= base %>/users/<%= ride.driver_id %>"><%= ride.driver_name %></a> · <%= ride.driver_phone %> · <span class="mono"><%= ride.vehicle_plate %></span><% } else { %>-<% } %></dd>
             <dt>Vehicle</dt><dd><%= h.vehicleLabel(ride.vehicle_type) %></dd>
             <dt>Distance</dt><dd><%= ride.distance_km %> km · ~<%= ride.duration_min %> min</dd>
             <dt>Fare</dt><dd><strong><%= h.money(ride.fare) %></strong> · <%= ride.pricing_segment === "normal" ? "Normal pricing" : (ride.pricing_segment === "peak" ? "Peak" : "Late night") + " ×" + ride.fare_multiplier %></dd>
@@ -74,7 +74,7 @@
                 <% } %>
             </dl>
             <% if (payment && payment.status === "succeeded") { %>
-            <form class="form mt" method="post" action="/payments/<%= payment.id %>/refund" data-confirm="Refund <%= h.money(payment.amount) %> to <%= ride.rider_name %>?">
+            <form class="form mt" method="post" action="<%= base %>/payments/<%= payment.id %>/refund" data-confirm="Refund <%= h.money(payment.amount) %> to <%= ride.rider_name %>?">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <label>Reason <textarea name="reason" maxlength="300" placeholder="e.g. Driver took a much longer route"></textarea></label>
                 <button class="btn btn-ghost" type="submit">Refund payment</button>
@@ -84,7 +84,7 @@
         <% if (ride.status !== "completed" && ride.status !== "cancelled") { %>
         <section class="card">
             <h2>Support actions</h2>
-            <form class="form" method="post" action="/rides/<%= ride.id %>/cancel" data-confirm="Cancel ride #<%= ride.id %>? Rider and driver will be notified.">
+            <form class="form" method="post" action="<%= base %>/rides/<%= ride.id %>/cancel" data-confirm="Cancel ride #<%= ride.id %>? Rider and driver will be notified.">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <label>Reason <textarea name="reason" maxlength="300" placeholder="e.g. Rider reported a safety issue"></textarea></label>
                 <button class="btn btn-danger" type="submit">Cancel ride</button>

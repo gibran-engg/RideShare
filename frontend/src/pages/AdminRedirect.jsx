@@ -13,15 +13,15 @@ export default function AdminRedirect() {
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-      <p className="text-2xl font-bold tracking-tight">RideShare</p>
-      <h1 className="text-xl font-semibold">Taking you to the admin dashboard…</h1>
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-ink font-mono text-lg font-bold text-white">R</span>
+      <h1 className="text-xl font-semibold tracking-tight">Taking you to the admin dashboard…</h1>
       <p className="text-sm text-neutral-500">Admin accounts manage trips, drivers and payments on the admin website.</p>
       {target && (
         <a href={target} className="btn-primary">
           Open admin dashboard
         </a>
       )}
-      <button className="text-sm text-neutral-500 underline" onClick={signOut}>
+      <button className="text-sm font-medium text-neutral-500 transition hover:text-ink" onClick={signOut}>
         Sign out
       </button>
     </div>

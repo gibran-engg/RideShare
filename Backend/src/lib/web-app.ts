@@ -1,7 +1,7 @@
 import path from "node:path";
 import express from "express";
 import type { Express } from "express";
-import config from "./config.ts";
+import config, { basePath } from "./config.ts";
 import * as db from "../db/index.ts";
 import { sessionMiddleware } from "./session-store.ts";
 import { csrf, flash, securityHeaders } from "./security.ts";
@@ -31,6 +31,30 @@ export function createWebApp({ name, cookieName, viewsDir }: { name: string; coo
 
     app.locals.appName = name;
     app.locals.h = helpers;
+    // Where this app is mounted ("" on its own port, "/admin" on the single-host server). Views put it
+    // in front of every link, and redirects get it added below.
+    const base = basePath(config.urls.admin);
+    app.locals.base = base;
+    if (base) {
+        app.use((req, res, next) => {
+            const redirect = res.redirect.bind(res) as (...args: unknown[]) => void;
+            res.redirect = ((...args: unknown[]) => {
+                const index = typeof args[0] === "number" ? 1 : 0;
+                const target = args[index];
+                if (
+                    typeof target === "string" &&
+                    target.startsWith("/") &&
+                    !target.startsWith("//") &&
+                    target !== base &&
+                    !target.startsWith(`${base}/`)
+                ) {
+                    args[index] = base + target;
+                }
+                redirect(...args);
+            }) as typeof res.redirect;
+            next();
+        });
+    }
     app.use((req, res, next) => {
         res.locals.path = req.path;
         res.locals.currentUser = null;

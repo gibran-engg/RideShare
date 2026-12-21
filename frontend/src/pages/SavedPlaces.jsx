@@ -45,16 +45,18 @@ export default function SavedPlaces() {
   return (
     <div className="relative flex h-full flex-col">
       <header className="flex items-center gap-2 border-b border-neutral-100 p-4">
-        <Link to="/home" aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full text-xl hover:bg-neutral-100">
+        <Link to="/home" aria-label="Back" className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 text-xl transition hover:bg-neutral-100">
           <i className="ri-arrow-left-line" />
         </Link>
-        <h1 className="text-xl font-semibold">Saved places</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Saved places</h1>
       </header>
       <div className="flex-1 overflow-y-auto p-4">
         <ul className="space-y-2">
           {places.map((place) => (
-            <li key={place.id} className="flex items-center gap-3 rounded-2xl bg-neutral-50 p-3">
-              <i className={`text-xl ${place.label === 'Home' ? 'ri-home-4-fill' : place.label === 'Work' ? 'ri-briefcase-4-fill' : 'ri-bookmark-fill'}`} />
+            <li key={place.id} className="card flex items-center gap-3 p-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-lg text-brand-600">
+                <i className={place.label === 'Home' ? 'ri-home-4-fill' : place.label === 'Work' ? 'ri-briefcase-4-fill' : 'ri-bookmark-fill'} />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{place.label}</p>
                 <p className="truncate text-sm text-neutral-500">{place.name}</p>
@@ -67,10 +69,10 @@ export default function SavedPlaces() {
         </ul>
         {!places.length && <p className="mb-4 text-sm text-neutral-500">Save places you go to often, then book them with one tap.</p>}
 
-        <h2 className="mb-2 mt-6 font-semibold">Add a place</h2>
+        <h2 className="eyebrow mb-2.5 mt-7">Add a place</h2>
         <div className="mb-2 flex flex-wrap gap-2">
           {SUGGESTED_LABELS.map((item) => (
-            <button key={item} className={`chip ${label === item ? 'bg-black text-white' : ''}`} onClick={() => setLabel(item)}>
+            <button key={item} className={`chip ${label === item ? '!border-ink !bg-ink text-white hover:!bg-ink' : ''}`} onClick={() => setLabel(item)}>
               {item}
             </button>
           ))}

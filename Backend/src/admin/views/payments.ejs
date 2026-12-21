@@ -19,7 +19,7 @@
     <%- include("partials/payment-table", { payments }) %>
     <% } %>
     <% if (nextCursor) { %>
-    <div class="pager"><a class="btn btn-ghost btn-sm" href="/payments?cursor=<%= nextCursor %>">Older</a></div>
+    <div class="pager"><a class="btn btn-ghost btn-sm" href="<%= base %>/payments?cursor=<%= nextCursor %>">Older</a></div>
     <% } %>
 </section>
 <%- include("partials/foot") %>

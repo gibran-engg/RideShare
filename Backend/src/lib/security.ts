@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
+import config from "./config.ts";
 import { AppError } from "./errors.ts";
 
 /** Conservative security headers; pages use no inline scripts or styles. */
@@ -20,6 +21,46 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "same-origin");
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    next();
+}
+
+/**
+ * Headers for the web app (the React build) and the API. The app is the only page that holds sign-in tokens, so the CSP
+ * limits where scripts can come from and which servers it may talk to: itself, the sign-in issuer and the map providers.
+ */
+export function webAppHeaders(req: Request, res: Response, next: NextFunction): void {
+    if (req.path === "/docs" || req.path.startsWith("/docs/")) return next();
+    const origin = (url: string) => new URL(url).origin;
+    const socket = origin(config.urls.api).replace(/^http/, "ws");
+    const connect = [
+        "'self'",
+        socket,
+        origin(config.identity.issuer),
+        "https://*.olamaps.io",
+        "https://*.olakrutrim.com",
+        "https://tile.openstreetmap.org"
+    ];
+    res.setHeader(
+        "Content-Security-Policy",
+        [
+            "default-src 'self'",
+            "script-src 'self'",
+            // Map and UI libraries set inline style attributes.
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob: https:",
+            "font-src 'self' data:",
+            `connect-src ${connect.join(" ")}`,
+            "worker-src 'self' blob:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "frame-ancestors 'none'"
+        ].join("; ")
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "geolocation=(self), camera=(), microphone=(), payment=()");
+    if (config.isProduction) res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
     next();
 }
 

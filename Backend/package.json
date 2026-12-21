@@ -5,10 +5,10 @@
     "description": "Node.js ride-sharing platform: User app (riders + drivers), Admin app and core API with OAuth sign-in.",
     "scripts": {
         "dev": "node scripts/dev.ts",
-        "start": "node scripts/dev.ts",
+        "start": "node src/server.ts",
         "db:migrate": "node scripts/migrate.ts",
-        "db:reset": "node scripts/reset.ts && node scripts/seed.ts",
-        "seed": "node scripts/seed.ts",
+        "db:reset": "node scripts/reset.ts && node src/db/seed.ts",
+        "seed": "node src/db/seed.ts",
         "test": "node --test --test-isolation=none \"tests/**/*.test.ts\"",
         "test:coverage": "node --test --test-isolation=none --experimental-test-coverage --test-coverage-include=\"src/lib/**\" --test-coverage-include=\"src/services/**\" --test-coverage-include=\"src/db/**\" --test-coverage-include=\"src/api/**\" --test-coverage-lines=80 \"tests/**/*.test.ts\"",
         "typecheck": "tsc -p tsconfig.json",
@@ -18,7 +18,7 @@
         "check": "npm run typecheck && npm run lint && npm run test:coverage"
     },
     "engines": {
-        "node": ">=22.18"
+        "node": ">=24"
     },
     "dependencies": {
         "@asteasolutions/zod-to-openapi": "^9.1.0",

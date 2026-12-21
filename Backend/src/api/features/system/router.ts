@@ -53,6 +53,7 @@ add(
             vehicles: z.array(z.object({ type: z.string(), label: z.string(), seats: z.number() })),
             paymentMethods: z.array(z.string()),
             adminUrl: z.string(),
+            demoMode: z.boolean(),
             matchRadiusKm: z.number(),
             pricing: z.object({
                 timeZone: z.string(),
@@ -76,8 +77,9 @@ add(
             audience: config.identity.audience
         },
         vehicles: fare.VEHICLE_TYPES.map((type) => ({ type, label: fare.RATE_CARD[type].label, seats: fare.RATE_CARD[type].seats })),
-        paymentMethods: ["cash", "card", "upi"],
+        paymentMethods: config.payments.onlineEnabled ? ["cash", "card", "upi"] : ["cash"],
         adminUrl: config.urls.admin,
+        demoMode: config.demoMode,
         matchRadiusKm: rides.MATCH_RADIUS_KM,
         pricing: {
             timeZone: fare.PRICING_TIME_ZONE,

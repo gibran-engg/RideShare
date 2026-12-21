@@ -11,11 +11,11 @@ export function RideStatus({ ride }) {
   const [title, subtitle] = lines[ride.status] || [ride.statusLabel, '']
   return (
     <div>
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <p className="text-sm text-neutral-500">{subtitle}</p>
+      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+      <p className="mt-0.5 text-sm text-neutral-500">{subtitle}</p>
       {ride.status === 'requested' && (
-        <div className="mt-3 h-1 overflow-hidden rounded-full bg-neutral-100">
-          <div className="h-full w-1/3 animate-pulse rounded-full bg-black" />
+        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-neutral-100">
+          <div className="h-full w-1/3 animate-scan rounded-full bg-gradient-to-r from-brand-500 to-signal-500" />
         </div>
       )}
     </div>
