@@ -5,9 +5,9 @@ A ride-hailing app for Indian cities: riders book bikes, autos and cars; drivers
 | Part | Folder | What it is |
 |---|---|---|
 | **Web app** | `frontend/` | React + Vite, phone-width. Rider and driver screens, Ola Maps |
-| **API + admin** | `Backend/` | TypeScript (Node runs it directly), Express, SQLite, Auth0 JWTs, WebSocket live updates. Admin website and a dev sign-in for testing |
+| **API + admin** | `backend/` | TypeScript (Node runs it directly), Express, SQLite, Auth0 JWTs, WebSocket live updates. Admin website and a dev sign-in for testing |
 
-Why things are built the way they are: [`Backend/docs/decision.md`](Backend/docs/decision.md) (round 7 is this merge).
+Why things are built the way they are: [`docs/decision.md`](docs/decision.md) (round 7 is this merge).
 
 ## Features
 
@@ -17,6 +17,7 @@ Why things are built the way they are: [`Backend/docs/decision.md`](Backend/docs
 - **Pricing segments** (India time, fixed at booking): normal ×1, **peak** 8-11 am and 5-8 pm ×1.5, **late night** 12-5 am ×1.3. Each fare shows its breakdown.
 - **Driver**: go online, see requests within 12 km for their vehicle, accept, navigate, "I've arrived", enter OTP, complete. Earnings, trips, hours online and rating today.
 - **Chat** between rider and driver from acceptance until the trip ends; numbers are never shared.
+- **No stuck rides**: a request nobody takes within 5 minutes is cancelled so the rider can retry; a driver whose app goes quiet for 2 minutes is taken offline and any ride they had accepted goes back to the queue.
 - **OTP on time**: created when the driver arrives, valid 15 minutes, a new code after 3 wrong tries, and the rider can request a fresh one.
 - **Ratings** both ways after the trip (stars, tags, comment); averages shown on cards.
 - **Safety**: SOS (alerts support, offers to call 112), and a share-trip link anyone can follow live.
@@ -29,7 +30,7 @@ Needs **Node.js 24** (`.nvmrc` is included; the backend is TypeScript that Node 
 Terminal 1, the API (port 3000), admin site (3002) and dev sign-in (4000):
 
 ```bash
-cd Backend
+cd backend
 npm install
 npm run seed
 npm run dev
@@ -56,16 +57,16 @@ Use one browser tab for the rider and another for the driver. If the browser can
 
 ### Keys (`.env` files)
 
-- `Backend/.env`: `OLA_MAPS_API_KEY` (from Krutrim **Maps Credentials**), and `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_APP_CLIENT_ID` (+ admin client) for real Auth0 sign-in. See `Backend/.env.example` and [`Backend/docs/auth0-setup.md`](Backend/docs/auth0-setup.md). In your Auth0 application, add `http://localhost:5173/auth` to **Allowed Callback URLs** and `http://localhost:5173` to **Allowed Web Origins**, and enable the Google connection.
+- `backend/.env`: `OLA_MAPS_API_KEY` (from Krutrim **Maps Credentials**), and `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_APP_CLIENT_ID` (+ admin client) for real Auth0 sign-in. See `backend/.env.example` and [`docs/auth0-setup.md`](docs/auth0-setup.md). In your Auth0 application, add `http://localhost:5173/auth` to **Allowed Callback URLs** and `http://localhost:5173` to **Allowed Web Origins**, and enable the Google connection.
 - `frontend/.env`: `VITE_OLA_MAPS_API_KEY` for the map tiles. Without Ola, search, routes and tiles fall back to OpenStreetMap.
 
 ## Deploy
 
-One container serves everything (web app, API, admin site and, in demo mode, test sign-in) behind one address. There's a [`Dockerfile`](Dockerfile) and a Render blueprint ([`render.yaml`](render.yaml)); the step-by-step guide is [`Backend/docs/deploy.md`](Backend/docs/deploy.md). To try the single-server mode locally:
+One container serves everything (web app, API, admin site and, in demo mode, test sign-in) behind one address. There's a [`Dockerfile`](Dockerfile) and a Render blueprint ([`render.yaml`](render.yaml)); the step-by-step guide is [`docs/deploy.md`](docs/deploy.md). To try the single-server mode locally:
 
 ```bash
 cd frontend && npm ci && npm run build
-cd ../Backend && npm ci
+cd ../backend && npm ci
 PUBLIC_URL=http://localhost:3000 DEMO_MODE=true npm start
 ```
 
@@ -85,10 +86,10 @@ Not production-ready yet, on purpose, and worth knowing:
 ## Checks
 
 ```bash
-cd Backend
+cd backend
 npm run check
 ```
 
 This type-checks, lints and runs the tests with an 80% coverage gate. In `frontend/`, run `npm run lint` and `npm run build`.
 
-To run a live demo, follow [`Backend/docs/DEMO.md`](Backend/docs/DEMO.md).
+To run a live demo, follow [`docs/demo.md`](docs/demo.md).

@@ -2,7 +2,7 @@
 version: 2
 updates:
     - package-ecosystem: npm
-      directory: /Backend
+      directory: /backend
       schedule:
           interval: weekly
       groups:

@@ -19,10 +19,10 @@ RUN npm run build
 # ---- 2. The server (TypeScript that Node runs directly: no build step) ----
 FROM node:24-slim
 ENV NODE_ENV=production
-WORKDIR /app/Backend
-COPY Backend/package.json Backend/package-lock.json ./
+WORKDIR /app/backend
+COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev
-COPY Backend/ ./
+COPY backend/ ./
 COPY --from=web /app/frontend/dist /app/frontend/dist
 # The SQLite database and uploads live in data/. Mount a volume here to keep them across restarts.
 RUN mkdir -p data && chown -R node:node data

@@ -73,7 +73,8 @@ export default function RiderHome() {
         const { ride: finished } = await api(`/rides/${lastRideId.current}`)
         lastRideId.current = null
         if (finished.status === 'completed' && !finished.myRating) setRateRide(finished)
-        if (finished.status === 'cancelled' && finished.cancelledBy !== 'rider') setNotice('Your ride was cancelled.')
+        if (finished.status === 'cancelled' && finished.cancelledBy === 'system') setNotice('No driver was available nearby. Please try again in a few minutes.')
+        else if (finished.status === 'cancelled' && finished.cancelledBy !== 'rider') setNotice('Your ride was cancelled.')
       }
     } catch (err) {
       setError(err.message)

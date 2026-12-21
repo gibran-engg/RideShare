@@ -20,6 +20,9 @@ import { DEFAULT_CENTER, directionsUrl, firstName, pricingBadge, rupees, shortPl
 
 // Send the driver's position at most this often (riders follow it on their map).
 const LOCATION_EVERY_MS = 8000
+// While online, report the position at least this often even when standing still. The server takes
+// a driver offline after two quiet minutes, so riders never see a cab that has gone.
+const HEARTBEAT_MS = 30000
 
 /** The driver's app: go online → see and accept nearby requests → pickup with OTP → trip → rate. */
 export default function DriverHome() {
@@ -111,6 +114,19 @@ export default function DriverHome() {
   }
 
   useDemoCar({ active: demoLocation, ride, location, setLocation, sendLocation })
+
+  useInterval(() => location && sendLocation(location, true), HEARTBEAT_MS, online && Boolean(location))
+
+  // The server took us offline because it stopped hearing our position (closed tab, lost signal).
+  const onlineNow = useRef(online)
+  onlineNow.current = online
+  useEffect(() => {
+    if (onlineNow.current && me.driver && !me.driver.isOnline) {
+      setOnline(false)
+      setRequests([])
+      setNotice('You went offline because we lost your location. Go online again when you are ready.')
+    }
+  }, [me])
 
   async function toggleOnline() {
     setBusy(true)

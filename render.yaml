@@ -1,5 +1,5 @@
 # Render Blueprint: one free web service, built from the Dockerfile.
-# Dashboard -> New -> Blueprint -> pick this repository. See Backend/docs/deploy.md.
+# Dashboard -> New -> Blueprint -> pick this repository. See docs/deploy.md.
 services:
     - type: web
       name: rideshare

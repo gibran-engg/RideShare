@@ -1,15 +1,15 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useSession } from './context/session'
-import AdminRedirect from './pages/AdminRedirect'
-import AuthCallback from './pages/AuthCallback'
+import AdminRedirect from './pages/auth/AdminRedirect'
+import AuthCallback from './pages/auth/AuthCallback'
 import DriverHome from './pages/driver/DriverHome'
-import History from './pages/History'
+import History from './pages/trips/History'
 import Onboarding from './pages/onboarding/Onboarding'
-import Receipt from './pages/Receipt'
+import Receipt from './pages/trips/Receipt'
 import RiderHome from './pages/rider/RiderHome'
-import SavedPlaces from './pages/SavedPlaces'
-import Track from './pages/Track'
-import Welcome from './pages/Welcome'
+import SavedPlaces from './pages/rider/SavedPlaces'
+import Track from './pages/trips/Track'
+import Welcome from './pages/auth/Welcome'
 
 function Loading() {
   return <div className="flex h-full flex-col items-center justify-center gap-3">

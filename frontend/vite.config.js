@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// The API (Backend/, `npm run dev`) listens on port 3000.
+// The API (backend/, `npm run dev`) listens on port 3000.
 const API = process.env.API_URL || 'http://localhost:3000'
 
 // https://vite.dev/config/

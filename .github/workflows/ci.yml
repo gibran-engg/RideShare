@@ -11,14 +11,14 @@ jobs:
         runs-on: ubuntu-latest
         defaults:
             run:
-                working-directory: Backend
+                working-directory: backend
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
               with:
                   node-version-file: .nvmrc
                   cache: npm
-                  cache-dependency-path: Backend/package-lock.json
+                  cache-dependency-path: backend/package-lock.json
             - run: npm ci
             - run: npm run typecheck
             - run: npm run lint
@@ -51,7 +51,7 @@ jobs:
               with:
                   node-version-file: .nvmrc
             - name: Backend (production dependencies)
-              working-directory: Backend
+              working-directory: backend
               run: npm audit --omit=dev --audit-level=high
             - name: Frontend (production dependencies)
               working-directory: frontend

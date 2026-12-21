@@ -1,6 +1,6 @@
 # RideShare web app
 
-React 18 + Vite + Tailwind. It talks to the API in [`../Backend`](../Backend) (the Vite dev server proxies `/api`, `/ws` and `/pay` to port 3000). Setup and a demo walkthrough are in [`../Backend/docs/DEMO.md`](../Backend/docs/DEMO.md).
+React 18 + Vite + Tailwind. It talks to the API in [`../backend`](../backend) (the Vite dev server proxies `/api`, `/ws` and `/pay` to port 3000). Setup and a demo walkthrough are in [`../docs/demo.md`](../docs/demo.md).
 
 ```bash
 npm install
@@ -14,9 +14,10 @@ npm run build
 ```
 src/
 ├── main.jsx  App.jsx  index.css      entry point, routes, Tailwind styles
-├── pages/                            one folder per screen that has parts of its own
-│   ├── Welcome  AuthCallback  Track  History  Receipt  SavedPlaces
-│   ├── rider/       RiderHome + RideStatus, OtpCard, FareBreakdown
+├── pages/                            one folder per area of the app
+│   ├── auth/        Welcome, AuthCallback, AdminRedirect
+│   ├── trips/       History, Receipt, Track (the public share link)
+│   ├── rider/       RiderHome + RideStatus, OtpCard, FareBreakdown, SavedPlaces
 │   ├── driver/      DriverHome + useDemoCar (the self-driving demo car used without GPS)
 │   └── onboarding/  Onboarding + ProfileStep, VerifyStep, DriverStep, PendingStep, Steps
 ├── components/

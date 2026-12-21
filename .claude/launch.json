@@ -4,7 +4,7 @@
     {
       "name": "backend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "Backend", "run", "dev"],
+      "runtimeArgs": ["--prefix", "backend", "run", "dev"],
       "port": 3000
     },
     {

@@ -9,6 +9,6 @@
 .github
 .claude
 creds.txt
-Backend/tests
-Backend/docs
+backend/tests
+docs
 *.md
