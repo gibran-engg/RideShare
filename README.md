@@ -92,4 +92,14 @@ npm run check
 
 This type-checks, lints and runs the tests with an 80% coverage gate. In `frontend/`, run `npm run lint` and `npm run build`.
 
+**Browser tests** (Playwright) drive the real built app as one server: a rider and a driver in two browsers complete a whole trip with the OTP, a new rider verifies a phone, and an admin signs in. Build the web app first, then:
+
+```bash
+cd e2e
+npm install
+npm test
+```
+
+Locally it uses your installed Chrome; set `CI=1` to use Playwright's own Chromium (`npx playwright install chromium`).
+
 To run a live demo, follow [`docs/demo.md`](docs/demo.md).

@@ -89,7 +89,8 @@ export function sessionMiddleware(cookieName: string) {
         cookie: {
             httpOnly: true,
             sameSite: "lax",
-            secure: config.isProduction,
+            // Only over HTTPS: a production build tried on http://localhost (docker run, npm start) would otherwise lose its session cookie and bounce the sign-in back to the login page.
+            secure: config.isProduction && config.urls.admin.startsWith("https:"),
             maxAge: 7 * DAY_MS
         }
     });

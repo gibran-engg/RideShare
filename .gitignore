@@ -30,3 +30,7 @@ data/
 
 # Local test credentials
 creds.txt
+
+# Playwright
+test-results/
+playwright-report/

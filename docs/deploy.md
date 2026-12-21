@@ -12,14 +12,14 @@ One container runs everything behind a single address: the web app at `/`, the A
 ## Option 1: Render (free, about 10 minutes)
 
 1. Push this repository to GitHub.
-2. On [render.com](https://render.com): **New → Blueprint**, pick the repository. Render reads [`render.yaml`](../../render.yaml) and builds the [`Dockerfile`](../../Dockerfile).
+2. On [render.com](https://render.com): **New → Blueprint**, pick the repository. Render reads [`render.yaml`](../render.yaml) and builds the [`Dockerfile`](../Dockerfile).
 3. Leave the two optional map keys empty (or paste your Ola Maps key), then **Apply**.
 4. When the build is green, open the `https://….onrender.com` address. Click **Try the demo**.
 5. Put that link in the repository's About box and at the top of the README.
 
 Things to know about the free plan:
 
-- The service **sleeps after 15 minutes without visitors**; the first visit afterwards takes about 30 seconds. Say so in the README ("first load may take a moment").
+- The service **sleeps after 15 minutes without visitors**; the first visit afterwards takes about a minute. Say so in the README ("first load may take a moment").
 - The disk is **not kept**: every restart starts from a fresh database with the demo data. That suits a demo. Don't use it for real users.
 
 ## Option 2: any Docker host
