@@ -25,9 +25,15 @@ export function sweep(): SweepResult {
     for (const driverId of drivers.staleOnlineIds()) {
         const active = repo.activeFor("driver_id", driverId);
         if (active?.status === "in_progress") continue;
-        if (active && rides.releaseFromLostDriver(active.id)) result.ridesReleased++;
+        const released = Boolean(active && rides.releaseFromLostDriver(active.id));
+        if (released) result.ridesReleased++;
         drivers.goOfflineStale(driverId);
         result.driversOffline++;
+        // Visible in the host's logs, so "why did my driver go offline?" has an answer.
+        console.log(
+            `Dispatch: driver ${driverId} taken offline (no position for ${config.dispatch.driverFreshSeconds}s)` +
+                (released ? `; ride ${active!.id} went back to the queue` : "")
+        );
     }
 
     result.requestsExpired = rides.expireUnansweredRequests();

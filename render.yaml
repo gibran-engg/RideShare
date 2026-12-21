@@ -11,6 +11,12 @@ services:
           # A public demo with fake data: shows the test-account sign-in and seeds demo data at start-up.
           - key: DEMO_MODE
             value: "true"
+          # A demo is often driven from two browser tabs; the background one pauses its timers. Give drivers
+          # ten quiet minutes (default two) and requests ten minutes (default five) before the sweeper acts.
+          - key: DRIVER_FRESH_SECONDS
+            value: "600"
+          - key: REQUEST_TTL_SECONDS
+            value: "600"
           - key: SESSION_SECRET
             generateValue: true
           - key: PAYMENT_WEBHOOK_SECRET

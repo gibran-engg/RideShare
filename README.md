@@ -2,6 +2,8 @@
 
 A ride-hailing app for Indian cities: riders book bikes, autos and cars; drivers get verified and accept rides nearby.
 
+**Live demo: https://rideshare-430x.onrender.com** (click *Try the demo*; all data is fake). It runs on a free plan, so the first load after a quiet spell can take about a minute.
+
 | Part | Folder | What it is |
 |---|---|---|
 | **Web app** | `frontend/` | React + Vite, phone-width. Rider and driver screens, Ola Maps |

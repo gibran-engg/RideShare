@@ -5,19 +5,8 @@ import { DEFAULT_CENTER } from '../../utils/format'
 const OLA_KEY = import.meta.env.VITE_OLA_MAPS_API_KEY
 const OLA_STYLE = 'https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json'
 // Fallback when Ola Maps has no key or is down: plain OpenStreetMap tiles (light use only, per OSM's policy).
-const OSM_STYLE = {
-  version: 8,
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '© OpenStreetMap contributors',
-    },
-  },
-  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
-}
+// The SDK reads `style.includes(...)`, so the style must be a URL string, not an object.
+const OSM_STYLE = `${window.location.origin}/osm-style.json`
 
 let olaCheck = null
 /** Whether Ola's map style loads with our key; checked once per page load. */
