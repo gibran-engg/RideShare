@@ -6,7 +6,7 @@
 #       -e SESSION_SECRET=change-me -e PAYMENT_WEBHOOK_SECRET=change-me rideshare
 
 # ---- 1. Build the web app (Vite) ----
-FROM node:24-slim AS web
+FROM node:25-slim AS web
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -17,7 +17,7 @@ ENV VITE_OLA_MAPS_API_KEY=$VITE_OLA_MAPS_API_KEY
 RUN npm run build
 
 # ---- 2. The server (TypeScript that Node runs directly: no build step) ----
-FROM node:24-slim
+FROM node:25-slim
 ENV NODE_ENV=production
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json ./
