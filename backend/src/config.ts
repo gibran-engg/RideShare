@@ -53,8 +53,11 @@ function secret(name: string): string {
 
 // Auth0 tenant, e.g. "dev-abc123.us.auth0.com" (with or without https://).
 const auth0Domain = (env.AUTH0_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/+$/, "");
-// Demo mode always uses the test sign-in, even if Auth0 settings are lying around in .env.
-const auth0Enabled = !demoMode && Boolean(auth0Domain && env.AUTH0_AUDIENCE && env.AUTH0_APP_CLIENT_ID);
+// Demo mode uses the test sign-in, even if Auth0 settings are lying around in .env, unless DEMO_REAL_LOGIN=true asks
+// for the real thing: Auth0 sign-in and roles, with the demo's fake data and on-screen SMS codes. If that is
+// asked for but the Auth0 settings are missing, the demo quietly falls back to the test sign-in instead of breaking.
+const demoRealLogin = demoMode && env.DEMO_REAL_LOGIN === "true";
+const auth0Enabled = (!demoMode || demoRealLogin) && Boolean(auth0Domain && env.AUTH0_AUDIENCE && env.AUTH0_APP_CLIENT_ID);
 if (isProduction && !demoMode && !auth0Enabled) {
     throw new Error(
         "AUTH0_DOMAIN, AUTH0_AUDIENCE and AUTH0_APP_CLIENT_ID must be set in production (or DEMO_MODE=true for a fake-data demo)."
@@ -84,6 +87,17 @@ export type AppKey = "app" | "admin";
 const config = {
     isProduction,
     demoMode,
+    /**
+     * Demo with real Auth0 sign-in (DEMO_REAL_LOGIN). The seeded rider and driver can be given the emails of
+     * accounts in the Auth0 tenant, so signing in there lands in a ready account (a verified email links them).
+     * `hint` is free text for the welcome page, e.g. the demo logins; it lives in the host's settings, not in git.
+     */
+    demo: {
+        realLogin: auth0Enabled && demoRealLogin,
+        riderEmail: (env.DEMO_RIDER_EMAIL || "rider@example.test").trim().toLowerCase(),
+        driverEmail: (env.DEMO_DRIVER_EMAIL || "driver@example.test").trim().toLowerCase(),
+        hint: (env.DEMO_ACCOUNT_HINT || "").trim().slice(0, 400) || null
+    },
     /** True when one server hosts everything behind a single public address. */
     singleHost: Boolean(publicUrl),
     ports,
@@ -106,6 +120,15 @@ const config = {
     rateLimitPerMinute: Number(env.RATE_LIMIT_PER_MINUTE) || 600,
     databasePath: path.resolve(ROOT_DIR, env.DATABASE_PATH || "data/rideshare.db"),
     uploadDir: path.resolve(ROOT_DIR, env.UPLOAD_DIR || "data/uploads"),
+    /**
+     * Database backups: a consistent copy every `everyHours` (0 = never; on by default in production), the newest
+     * `keep` kept. Point BACKUP_DIR at a different disk, or copy it off the machine, to survive losing this one.
+     */
+    backup: {
+        dir: path.resolve(ROOT_DIR, env.BACKUP_DIR || "data/backups"),
+        everyHours: env.BACKUP_EVERY_HOURS !== undefined ? Number(env.BACKUP_EVERY_HOURS) || 0 : isProduction ? 24 : 0,
+        keep: Number(env.BACKUP_KEEP) || 7
+    },
     /** The built web app (frontend/dist), served by the single-host server. */
     webDist: path.resolve(ROOT_DIR, env.WEB_DIST || "../frontend/dist"),
     sessionSecret: secret("SESSION_SECRET"),

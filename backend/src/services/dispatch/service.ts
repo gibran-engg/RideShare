@@ -1,4 +1,7 @@
 import config from "../../config.ts";
+import { log } from "../../shared/logger.ts";
+import * as backups from "../system/backups.ts";
+import * as status from "../system/status.ts";
 import * as drivers from "../drivers/service.ts";
 import * as rides from "../rides/service.ts";
 import * as repo from "../rides/repository.ts";
@@ -30,10 +33,10 @@ export function sweep(): SweepResult {
         drivers.goOfflineStale(driverId);
         result.driversOffline++;
         // Visible in the host's logs, so "why did my driver go offline?" has an answer.
-        console.log(
-            `Dispatch: driver ${driverId} taken offline (no position for ${config.dispatch.driverFreshSeconds}s)` +
-                (released ? `; ride ${active!.id} went back to the queue` : "")
-        );
+        log("info", `Dispatch: driver ${driverId} taken offline (no position for ${config.dispatch.driverFreshSeconds}s)`, {
+            driverId,
+            rideReleased: released ? active!.id : null
+        });
     }
 
     result.requestsExpired = rides.expireUnansweredRequests();
@@ -42,13 +45,32 @@ export function sweep(): SweepResult {
 
 /** Starts the periodic sweep. Returns a function that stops it. */
 export function startSweeper(): () => void {
-    const timer = setInterval(() => {
+    const beat = () => {
         try {
-            sweep();
+            status.publish(sweep());
         } catch (err) {
+            // No heartbeat this time: if it keeps failing, /health/ready turns unready.
             console.error("Dispatch sweep failed:", (err as Error).message);
         }
-    }, config.dispatch.sweepSeconds * 1000);
+        // Separate from the sweep: a failed backup must not stop the heartbeat, and it is reported on its own.
+        try {
+            backups.runIfDue();
+        } catch (err) {
+            console.error("Backup failed:", (err as Error).message);
+        }
+    };
+    // Heartbeat straight away, so a fresh start is ready without waiting a whole interval.
+    try {
+        status.publish();
+    } catch (err) {
+        console.error("Could not publish status:", (err as Error).message);
+    }
+    try {
+        backups.runIfDue();
+    } catch (err) {
+        console.error("Backup failed:", (err as Error).message);
+    }
+    const timer = setInterval(beat, config.dispatch.sweepSeconds * 1000);
     timer.unref();
     return () => clearInterval(timer);
 }

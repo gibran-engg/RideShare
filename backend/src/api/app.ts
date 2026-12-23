@@ -6,6 +6,7 @@ import * as security from "../shared/security.ts";
 import * as db from "../db/index.ts";
 import { errorHandler, notFound, requestContext } from "./core/error-handler.ts";
 import { openApiDocument } from "./core/openapi.ts";
+import { requestLog } from "./core/request-log.ts";
 import activityRouter from "./features/activity/router.ts";
 import authRouter from "./features/auth/router.ts";
 import driversRouter from "./features/drivers/router.ts";
@@ -31,6 +32,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", config.isProduction || config.urls.api.startsWith("https://") ? 1 : "loopback");
 
 app.use(requestContext);
+app.use(requestLog);
 
 // Signed webhooks need the raw body, so they are mounted before the JSON parser.
 app.use("/api/v1", webhookRouter);

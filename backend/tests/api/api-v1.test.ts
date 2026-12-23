@@ -110,6 +110,26 @@ test("the admin app needs the admin role from the sign-in token", async () => {
     assert.match(page.text, /Platform overview/);
 });
 
+test("/me shows what the verified token says: provider, roles and expiry (so the app can show who may do what)", async () => {
+    const rider = new App(urls.api, "/api/v1");
+    const asRider = await rider.signIn("rider@example.test");
+    assert.equal(asRider.auth.provider, "mock");
+    assert.deepEqual(asRider.auth.roles, ["rider"]);
+    assert.ok(asRider.auth.expiresAt > Date.now(), "the token has not expired");
+    assert.equal(asRider.isAdmin, false);
+
+    const admin = new App(urls.api, "/api/v1");
+    const asAdmin = await admin.signIn("admin@example.test");
+    assert.deepEqual(asAdmin.auth.roles, ["admin"]);
+    assert.equal(asAdmin.isAdmin, true);
+
+    // Roles decide what an endpoint allows, whatever the app shows: a signed-in rider can't use driver endpoints.
+    const ready = await onboard(urls.api, "rider", stamp("v1-roles"), V1);
+    const refused = await ready.call("POST", "/driver/online", { online: true });
+    assert.equal(refused.status, 403);
+    assert.equal(refused.body.error.code, "FORBIDDEN");
+});
+
 test("booking is idempotent: retrying with the same key returns the same ride", async () => {
     const rider = await onboard(urls.api, "rider", stamp("v1-idem"), V1);
     const body = { pickup: GHATKOPAR, drop: POWAI, vehicleType: "car" };

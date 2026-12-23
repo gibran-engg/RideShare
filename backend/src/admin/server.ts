@@ -31,6 +31,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     }
     req.admin = user;
     res.locals.currentUser = user;
+    res.locals.adminAccess = {
+        provider: config.identity.provider,
+        roles: req.session.adminRoles ?? ["admin"],
+        until: req.session.adminUntil
+    };
     next();
 });
 
@@ -46,6 +51,7 @@ app.use(
             if (user.status !== "active") throw new AppError("FORBIDDEN", "This account is suspended.");
             req.session.adminId = user.id;
             req.session.adminUntil = expiresAt;
+            req.session.adminRoles = [...profile.roles];
             return returnTo || "/";
         }
     })

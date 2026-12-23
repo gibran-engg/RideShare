@@ -4,11 +4,20 @@ import { AppError } from "../../shared/errors.ts";
 import * as idempotency from "./idempotency-store.ts";
 
 /**
+ * Requests that are running right now, per user and key. A double tap sends the same request twice
+ * within milliseconds, before the first one has finished and stored its response; without this the
+ * second would run too (booking looks up a route first, which takes hundreds of milliseconds).
+ * The second request waits for the first, then gets its stored response. One process only: a
+ * deployment with several servers would need this lock in the database instead.
+ */
+const running = new Map<string, Promise<void>>();
+
+/**
  * Idempotency-Key support (as in the Stripe/Razorpay APIs). The first response to a key is stored;
  * retrying with the same key returns it instead of running the request again, so a double tap or a
  * network retry never books two rides. Reusing a key for a different request is an error.
  */
-export function idempotent(req: Request, res: Response, next: NextFunction): void {
+export async function idempotent(req: Request, res: Response, next: NextFunction): Promise<void> {
     const key = req.get("idempotency-key");
     if (!key) return next();
     if (key.length > 100) return next(new AppError("VALIDATION_FAILED", "Idempotency-Key must be at most 100 characters."));
@@ -19,6 +28,11 @@ export function idempotent(req: Request, res: Response, next: NextFunction): voi
         .createHash("sha256")
         .update(`${route}\n${JSON.stringify(req.body ?? null)}`)
         .digest("hex");
+    const slot = `${userId}:${key}`;
+
+    // Wait for an identical request that is still running. If it failed without storing anything
+    // (a server error), this one gets its turn.
+    for (let waiting = running.get(slot); waiting; waiting = running.get(slot)) await waiting;
 
     const stored = idempotency.find(userId, key);
     if (stored) {
@@ -29,6 +43,21 @@ export function idempotent(req: Request, res: Response, next: NextFunction): voi
         res.status(stored.status_code).type("application/json").send(stored.response_body);
         return;
     }
+
+    // Claim the key until this request's response has been sent (or the connection dropped).
+    let release!: () => void;
+    running.set(
+        slot,
+        new Promise<void>((resolve) => {
+            release = resolve;
+        })
+    );
+    const done = () => {
+        running.delete(slot);
+        release();
+    };
+    res.once("finish", done);
+    res.once("close", done);
 
     // Capture the response; only definitive outcomes (not server errors) are remembered.
     const json = res.json.bind(res);

@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { bus } from "../../shared/events.ts";
+import * as metrics from "../../shared/metrics.ts";
 import * as rides from "../../services/rides/service.ts";
 import * as jwt from "../../services/auth/jwt.ts";
 import * as identity from "../../services/auth/service.ts";
@@ -105,12 +106,14 @@ export function attach(server: Server): WebSocketServer {
             clearTimeout(authTimer);
             client = { socket, userId: user.id, last: rides.fingerprint(user.id), expiresAt: access.expiresAt };
             clients.add(client);
+            metrics.setGauge("wsClients", clients.size);
             socket.send(JSON.stringify({ type: "ready" }));
         });
 
         socket.on("close", () => {
             clearTimeout(authTimer);
             if (client) clients.delete(client);
+            metrics.setGauge("wsClients", clients.size);
         });
         socket.on("error", () => {});
     });

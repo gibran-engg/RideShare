@@ -12,6 +12,9 @@ import * as payments from "../services/payments/service.ts";
 import * as rideState from "../services/rides/state.ts";
 import * as rides from "../services/rides/service.ts";
 import * as sms from "../services/notifications/sms.ts";
+import * as backups from "../services/system/backups.ts";
+import * as systemStatus from "../services/system/status.ts";
+import * as db from "../db/index.ts";
 import * as users from "../services/users/service.ts";
 import type { RideStatus, VerificationStatus } from "../shared/types.ts";
 
@@ -32,7 +35,15 @@ router.get("/", (req, res) => {
         trend: rides.trend(7),
         pending: drivers.list("pending").slice(0, 5),
         activeRides: rideState.ACTIVE_STATUSES.flatMap((status) => rides.list({ status, limit: 20 }).items),
-        recent: rides.list({ limit: 8 }).items
+        recent: rides.list({ limit: 8 }).items,
+        health: {
+            ...systemStatus.readiness(),
+            api: systemStatus.read(),
+            now: Date.now(),
+            databaseBytes: systemStatus.databaseBytes(),
+            schemaVersion: db.schemaVersion(),
+            backups: backups.status()
+        }
     });
 });
 

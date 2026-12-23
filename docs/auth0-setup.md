@@ -170,3 +170,7 @@ connection for both applications. Google users get no role automatically: assign
 | Admin: "doesn't have the admin role" | Assign the `admin` role (step 6) **and** add the Action to the post-login trigger (step 7). Sign in again afterwards: roles are read when the token is issued. |
 | Signed in, but the account type isn't preset | Same as above for `rider` / `driver`. |
 | `Service not found: https://api.rideshare.local` | The API from step 2 is missing or its identifier differs from `AUTH0_AUDIENCE`. |
+
+## 10. Showing it on the public demo
+
+The deployed demo can use this same tenant: set `DEMO_REAL_LOGIN=true` next to `DEMO_MODE=true` and the Auth0 values, and add the demo's address to both applications. Steps and caveats are in [deploy.md](deploy.md#the-public-demo-with-real-auth0-sign-in-what-to-show-in-an-interview). Mark the demo users' emails as verified, or they cannot be linked to the seeded accounts.

@@ -133,6 +133,7 @@ p { margin: 0 0 1em; }
 
 .user-menu form { margin: 0; }
 .user-name { font-weight: 500; }
+.user-roles { display: inline-flex; align-items: center; gap: 6px; }
 
 .avatar {
     width: 32px;
@@ -190,7 +191,7 @@ p { margin: 0 0 1em; }
     .grid-2, .grid-3, .grid-main { grid-template-columns: minmax(0, 1fr); }
     .container { padding: 20px 16px 40px; }
     .topbar { padding: 10px 16px; }
-    .user-name { display: none; }
+    .user-name, .user-roles .muted { display: none; }
 }
 
 .stack > * + * { margin-top: 20px; }

@@ -26,6 +26,14 @@ export const Me = z.object({
         .boolean()
         .optional()
         .openapi({ description: "True when Auth0 gives this account the admin role: it uses the admin website, not the rider/driver app" }),
+    auth: z
+        .object({
+            provider: z.enum(["auth0", "mock"]),
+            roles: z.array(z.string()).openapi({ description: "The roles in the verified access token (the Auth0 roles claim)" }),
+            expiresAt: z.number().openapi({ description: "When this sign-in's access token expires (ms since the epoch)" })
+        })
+        .optional()
+        .openapi({ description: "What the token this request carried says about the caller, as the server verified it" }),
     devSms: z.string().nullable().optional().openapi({ description: "Development only: the last SMS sent, so the OTP can be read" })
 });
 

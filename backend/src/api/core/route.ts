@@ -134,7 +134,14 @@ export function createModule(): { router: Router; add: typeof add } {
         spec: RouteSpec<P, Q, B>,
         handler: (input: Validated<z.output<P>, z.output<Q>, z.output<B>>, req: Request, res: Response) => unknown
     ): void {
-        const chain: RequestHandler[] = [];
+        // The pattern ("/rides/:id/start"), for logs and metrics: stable however the router is mounted, and
+        // known here even when the request is rejected before it reaches the handler.
+        const chain: RequestHandler[] = [
+            (req, res, next) => {
+                res.locals.route = spec.path;
+                next();
+            }
+        ];
         if (spec.auth !== false) chain.push(requireAuth);
         chain.push(...(spec.before || []));
         if (spec.idempotent) chain.push(idempotent);
@@ -148,7 +155,8 @@ export function createModule(): { router: Router; add: typeof add } {
             );
             if (res.headersSent) return;
             if (result === undefined) return next(new Error(`${spec.method.toUpperCase()} ${spec.path} returned nothing`));
-            res.status(spec.status || 200).json(result);
+            // A handler may choose its own status (the health checks answer 503); otherwise the documented one.
+            res.status(res.statusCode !== 200 ? res.statusCode : spec.status || 200).json(result);
         });
         router[spec.method](spec.path, ...chain);
         document(spec as RouteSpec<ZodType, ZodType, ZodType>);

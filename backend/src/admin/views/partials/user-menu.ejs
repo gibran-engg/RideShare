@@ -5,6 +5,12 @@
     <span class="avatar avatar-initials"><%= h.initials(currentUser.name || currentUser.email) %></span>
     <% } %>
     <span class="user-name"><%= currentUser.name || currentUser.email %></span>
+    <% if (typeof adminAccess !== "undefined") { %>
+    <span class="user-roles" title="Access comes from the roles in the <%= adminAccess.provider === 'auth0' ? 'Auth0' : 'dev sign-in' %> ID token, checked at sign-in<%= adminAccess.until ? ' (valid until ' + new Date(adminAccess.until).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST)' : '' %>">
+        <% for (const role of adminAccess.roles) { %><span class="badge badge-info"><%= role %></span> <% } %>
+        <span class="muted small">via <%= adminAccess.provider === "auth0" ? "Auth0" : "dev sign-in" %></span>
+    </span>
+    <% } %>
     <form method="post" action="<%= base %>/auth/logout">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <button class="btn btn-ghost btn-sm" type="submit">Log out</button>

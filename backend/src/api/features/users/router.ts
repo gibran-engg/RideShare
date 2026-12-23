@@ -12,7 +12,7 @@ import { toDriver } from "../drivers/schemas.ts";
 import { Me, ProfileBody, toUser } from "./schemas.ts";
 
 /** The signed-in user, plus which onboarding step the app should show. */
-export function me(userId: number, roles?: readonly string[]) {
+export function me(userId: number, token?: { roles: readonly string[]; expiresAt: number }) {
     const user = users.getById(userId)!;
     const next = users.onboardingStep(user);
     return {
@@ -20,7 +20,12 @@ export function me(userId: number, roles?: readonly string[]) {
         driver: user.role === "driver" ? toDriver(drivers.get(user.id)) : null,
         rating: ratings.summary(user.id),
         next,
-        ...(roles ? { isAdmin: roles.includes("admin") } : {}),
+        ...(token
+            ? {
+                  isAdmin: token.roles.includes("admin"),
+                  auth: { provider: config.identity.provider, roles: [...token.roles], expiresAt: token.expiresAt }
+              }
+            : {}),
         // In development and the fake-data demo the OTP SMS isn't really sent, so show it in the app.
         ...((!config.isProduction || config.demoMode) && next === "verify"
             ? { devSms: sms.latestForUser(user.id, 1)[0]?.message ?? null }
@@ -33,7 +38,7 @@ const tags = ["Account"];
 const tenMinutes = 10 * 60 * 1000;
 
 add({ method: "get", path: "/me", summary: "The signed-in user and their next onboarding step", tags, response: Me }, ({ user, auth }) =>
-    me(user.id, auth.roles)
+    me(user.id, auth)
 );
 
 add(

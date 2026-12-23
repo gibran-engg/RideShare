@@ -9,7 +9,7 @@ A ride-hailing app for Indian cities: riders book bikes, autos and cars; drivers
 | **Web app** | `frontend/` | React + Vite, phone-width. Rider and driver screens, Ola Maps |
 | **API + admin** | `backend/` | TypeScript (Node runs it directly), Express, SQLite, Auth0 JWTs, WebSocket live updates. Admin website and a dev sign-in for testing |
 
-Why things are built the way they are: [`docs/decision.md`](docs/decision.md) (round 7 is this merge).
+Why things are built the way they are: [`docs/decision.md`](docs/decision.md). How it holds up (failure table, load numbers, what to change at what size): [`docs/system-design.md`](docs/system-design.md). Running and rolling it back: [`docs/deploy.md`](docs/deploy.md).
 
 ## Features
 

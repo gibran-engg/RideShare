@@ -250,9 +250,9 @@ export function seed({ quiet = false }: { quiet?: boolean } = {}): void {
     }
     db.open();
 
-    const rider = ensureUser({ email: "rider@example.test", name: "Asha Rider", phone: "+919800000001", role: "rider" });
+    const rider = ensureUser({ email: config.demo.riderEmail, name: "Asha Rider", phone: "+919800000001", role: "rider" });
 
-    const driver = ensureUser({ email: "driver@example.test", name: "Ravi Driver", phone: "+919800000002", role: "driver" });
+    const driver = ensureUser({ email: config.demo.driverEmail, name: "Ravi Driver", phone: "+919800000002", role: "driver" });
     ensureDriver(
         driver,
         {
@@ -293,8 +293,8 @@ export function seed({ quiet = false }: { quiet?: boolean } = {}): void {
     if (!quiet) {
         console.log(`
 Seeded demo data:
-  Rider              rider@example.test${trips ? `   (${trips} past rides with payments)` : ""}
-  Driver (approved)  driver@example.test   (car, near Ghatkopar)
+  Rider              ${config.demo.riderEmail}${trips ? `   (${trips} past rides with payments)` : ""}
+  Driver (approved)  ${config.demo.driverEmail}   (car, near Ghatkopar)
   Driver (pending)   pending.driver@example.test
   Admin              admin@example.test   (admin role, admin app only)
 Sign in with "Dev sign-in" and pick one of these accounts. With Auth0 configured, sign in with

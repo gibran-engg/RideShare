@@ -19,6 +19,8 @@ declare module "express-session" {
         adminId?: number;
         /** The admin session ends when the Auth0 ID token it was created from expires. */
         adminUntil?: number;
+        /** The roles in the ID token that let this admin in (shown in the console). */
+        adminRoles?: string[];
     }
 }
 

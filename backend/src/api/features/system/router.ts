@@ -4,6 +4,7 @@ import * as db from "../../../db/index.ts";
 import * as fare from "../../../services/rides/fare.ts";
 import * as rides from "../../../services/rides/service.ts";
 import * as ratings from "../../../services/ratings/service.ts";
+import * as systemStatus from "../../../services/system/status.ts";
 import { createModule } from "../../core/route.ts";
 
 /** Public endpoints: health check and the settings the apps need before sign-in. */
@@ -39,6 +40,29 @@ add(
 add(
     {
         method: "get",
+        path: "/health/ready",
+        summary: "Readiness: the database answers and the background sweeper is running",
+        description:
+            "/health says the process is up. This says it can do its job: the database works and the sweeper (which expires stuck requests and frees rides from vanished drivers) has run recently. 503 when not ready; a load balancer should hold traffic back.",
+        tags,
+        auth: false,
+        response: z.object({
+            status: z.enum(["ready", "not_ready"]),
+            database: z.enum(["ok", "unavailable"]),
+            sweeper: z.enum(["ok", "stale", "unknown"])
+        }),
+        errors: [503]
+    },
+    (input, req, res) => {
+        const { ready, database, sweeper } = systemStatus.readiness();
+        if (!ready) res.status(503);
+        return { status: ready ? "ready" : "not_ready", database, sweeper };
+    }
+);
+
+add(
+    {
+        method: "get",
         path: "/config",
         summary: "Public settings the apps need before sign-in",
         tags,
@@ -54,6 +78,7 @@ add(
             paymentMethods: z.array(z.string()),
             adminUrl: z.string(),
             demoMode: z.boolean(),
+            demoHint: z.string().nullable(),
             matchRadiusKm: z.number(),
             pricing: z.object({
                 timeZone: z.string(),
@@ -80,6 +105,7 @@ add(
         paymentMethods: config.payments.onlineEnabled ? ["cash", "card", "upi"] : ["cash"],
         adminUrl: config.urls.admin,
         demoMode: config.demoMode,
+        demoHint: config.demoMode ? config.demo.hint : null,
         matchRadiusKm: rides.MATCH_RADIUS_KM,
         pricing: {
             timeZone: fare.PRICING_TIME_ZONE,

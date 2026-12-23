@@ -34,9 +34,10 @@ export async function createApp(): Promise<Express> {
     }
     db.open();
     if (config.demoMode) {
-        // The demo's sign-in lets anyone be anyone, admin included. Never run it on a database with real people in it.
+        // The test sign-in lets anyone be anyone, admin included. Never run it on a database with real people in it.
+        // (With real Auth0 sign-in there is no such door, so people who signed up are expected.)
         const real = db.get().prepare("SELECT COUNT(*) AS n FROM users WHERE email NOT LIKE '%@example.test'").get() as { n: number };
-        if (real.n > 0) {
+        if (config.oauth.mock.enabled && real.n > 0) {
             throw new Error(
                 `DEMO_MODE=true, but the database has ${real.n} account(s) that aren't @example.test. The demo sign-in would let anyone into them. Point DATABASE_PATH at an empty file, or turn DEMO_MODE off.`
             );

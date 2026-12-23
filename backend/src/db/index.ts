@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import config from "../config.ts";
+import * as backup from "./backup.ts";
 
 const MIGRATIONS_DIR = path.join(import.meta.dirname, "migrations");
 
@@ -58,6 +59,14 @@ export function open(filePath: string = config.databasePath): DatabaseSync {
     conn.exec("PRAGMA busy_timeout = 5000;");
     if (filePath !== ":memory:") conn.exec("PRAGMA journal_mode = WAL;");
     conn.exec("PRAGMA foreign_keys = ON;");
+    // A migration is the riskiest thing that happens to existing data, and it can't be un-run. So an existing
+    // database gets a copy first (a brand-new one has nothing to lose).
+    if (filePath !== ":memory:" && schemaVersion(conn) > 0 && migrationFiles().some((m) => m.version > schemaVersion(conn))) {
+        const from = schemaVersion(conn);
+        const made = backup.snapshot(conn, config.backup.dir, `pre-migration-v${from}`);
+        backup.prune(config.backup.dir, config.backup.keep);
+        console.log(`Database is at schema version ${from}; saved a copy to ${made.file} before migrating.`);
+    }
     migrate(conn);
     db = conn;
     return db;

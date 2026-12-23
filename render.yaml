@@ -17,6 +17,29 @@ services:
             value: "600"
           - key: REQUEST_TTL_SECONDS
             value: "600"
+          # Real sign-in through Auth0 (Google, email + password, roles in the JWT) instead of the test-account picker.
+          # It needs the AUTH0_* values below; without them the demo falls back to the picker, so nothing breaks.
+          - key: DEMO_REAL_LOGIN
+            value: "true"
+          - key: AUTH0_DOMAIN
+            sync: false
+          - key: AUTH0_AUDIENCE
+            sync: false
+          - key: AUTH0_APP_CLIENT_ID
+            sync: false
+          - key: AUTH0_ADMIN_CLIENT_ID
+            sync: false
+          - key: AUTH0_ADMIN_CLIENT_SECRET
+            sync: false
+          # Optional. The seeded demo rider and driver take the emails of your Auth0 demo accounts, so signing in as
+          # them lands in a ready account (past rides, an approved driver) even after Render wipes the disk.
+          - key: DEMO_RIDER_EMAIL
+            sync: false
+          - key: DEMO_DRIVER_EMAIL
+            sync: false
+          # Optional text under the sign-in buttons, e.g. the demo logins. Kept here, not in git.
+          - key: DEMO_ACCOUNT_HINT
+            sync: false
           - key: SESSION_SECRET
             generateValue: true
           - key: PAYMENT_WEBHOOK_SECRET

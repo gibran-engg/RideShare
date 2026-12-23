@@ -58,8 +58,30 @@ jobs:
               run: npm audit --omit=dev --audit-level=high
 
     docker:
-        name: Container image builds
+        name: Container builds, boots and passes the smoke test
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version-file: .nvmrc
             - run: docker build -t rideshare .
+            # The same image Render would run, started the way it is started there.
+            - name: Start the container
+              run: |
+                  docker run -d --name rideshare -p 3000:3000 \
+                    -e NODE_ENV=production -e DEMO_MODE=true -e PUBLIC_URL=http://127.0.0.1:3000 \
+                    -e SESSION_SECRET=ci-secret -e PAYMENT_WEBHOOK_SECRET=ci-secret \
+                    rideshare
+            - name: Wait until it reports ready
+              run: |
+                  for i in $(seq 1 45); do
+                    if curl -fsS http://127.0.0.1:3000/api/v1/health/ready; then echo; exit 0; fi
+                    sleep 2
+                  done
+                  echo "The container never became ready:"; docker logs rideshare; exit 1
+            - name: Smoke test
+              run: node backend/scripts/smoke.ts http://127.0.0.1:3000
+            - name: Container logs
+              if: always()
+              run: docker logs rideshare

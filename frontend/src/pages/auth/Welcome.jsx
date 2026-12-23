@@ -44,6 +44,8 @@ export default function Welcome() {
   const [busy, setBusy] = useState(false)
   const isDev = config?.auth.provider === 'mock'
   const isDemo = Boolean(config?.demoMode)
+  // The demo with the test-account picker. A demo that has Auth0 configured shows the real sign-in instead.
+  const isPickerDemo = isDemo && isDev
 
   async function signIn(options) {
     setBusy(true)
@@ -79,7 +81,7 @@ export default function Welcome() {
         </ul>
       </div>
       <div className="relative z-10 mt-6 space-y-3 rounded-t-[28px] bg-white p-6 pb-7 text-ink shadow-pop">
-        {isDemo ? (
+        {isPickerDemo ? (
           <>
             <button className="btn-primary w-full" disabled={busy || !config} onClick={() => signIn()}>
               <i className="ri-play-circle-line text-lg" /> Try the demo
@@ -98,13 +100,40 @@ export default function Welcome() {
             <button className="btn-primary w-full" disabled={busy || !config} onClick={() => signIn({ connection: 'google-oauth2' })}>
               <i className="ri-google-fill text-lg" /> Continue with Google
             </button>
+            {/* Placeholder only: Sign in with Apple needs a paid Apple Developer account, which this project doesn't have. */}
+            <button
+              className="btn-secondary w-full cursor-not-allowed opacity-60"
+              disabled
+              aria-describedby="apple-note"
+              title="Not available: needs an Apple Developer account"
+            >
+              <i className="ri-apple-fill text-lg" /> Continue with Apple
+            </button>
+            <p id="apple-note" className="-mt-1 text-center text-xs text-neutral-500">
+              Apple sign-in isn&apos;t available in this demo: it needs a paid Apple Developer account.
+            </p>
             <button className="btn-secondary w-full" disabled={busy || !config} onClick={() => signIn()}>
               <i className="ri-mail-line text-lg" /> Sign in with email
             </button>
             <button className="w-full py-2 text-sm font-medium text-brand-600 underline decoration-brand-300 underline-offset-4" disabled={busy || !config} onClick={() => signIn({ signup: true })}>
               New here? Create an account
             </button>
-            {isDev && (
+            {isDemo && (
+              <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
+                <p>
+                  Demo: sign-in is real (Auth0) and your role comes from the token. The data is fake and may be reset at any time, and the SMS code is shown on
+                  screen instead of being sent, so please don&apos;t enter real personal details.
+                </p>
+                {config.demoHint && <p className="whitespace-pre-line font-medium">{config.demoHint}</p>}
+                <p>
+                  Admin console:{' '}
+                  <a className="font-medium underline" href={config.adminUrl}>
+                    {config.adminUrl.replace(/^https?:\/\//, '')}
+                  </a>
+                </p>
+              </div>
+            )}
+            {isDev && !isDemo && (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
                 Development mode: Auth0 isn&apos;t configured, so these open the dev sign-in, where you pick a test account. Set AUTH0_* in backend/.env for real Google and
                 email sign-in.

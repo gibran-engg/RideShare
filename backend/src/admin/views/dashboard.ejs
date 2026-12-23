@@ -17,6 +17,33 @@
 
 <section class="card mb">
     <div class="card-head">
+        <h2>System health</h2>
+        <span class="muted small">
+            <% if (health.ready) { %>Ready<% } else if (!health.api) { %>No heartbeat from the API yet (is it running?)<% } else { %>Not ready: <%= health.database !== "ok" ? "database unavailable" : "the API's sweeper has stopped reporting" %><% } %>
+            · schema v<%= health.schemaVersion %> · database <%= h.bytes(health.databaseBytes) %>
+        </span>
+    </div>
+    <p class="muted small">
+        Backups:
+        <% if (health.backups.newest) { %>newest <%= h.duration(Math.round((health.now - health.backups.newest.modifiedAt) / 1000)) %> ago (<%= h.bytes(health.backups.newest.bytes) %>), <%= health.backups.count %> kept<% } else { %>none yet<% } %>
+        · <%= health.backups.enabled ? "every " + health.backups.everyHours + " h" : "scheduled backups are off (set BACKUP_EVERY_HOURS)" %>
+    </p>
+    <% if (health.api) { const m = health.api.metrics, sw = health.api.lastSweep; %>
+    <div class="stats">
+        <div class="stat"><div class="stat-label">API uptime</div><div class="stat-value"><%= h.duration(m.uptimeSeconds) %></div><div class="stat-sub">heartbeat <%= h.duration(Math.round((health.now - health.api.publishedAt) / 1000)) %> ago</div></div>
+        <div class="stat"><div class="stat-label">Requests served</div><div class="stat-value"><%= m.requests %></div><div class="stat-sub"><%= m.serverErrors %> server errors · <%= m.clientErrors %> rejected</div></div>
+        <div class="stat"><div class="stat-label">Response time</div><div class="stat-value"><%= m.p50Ms %> ms</div><div class="stat-sub">typical · <%= m.p95Ms %> ms for the slowest 1 in 20</div></div>
+        <div class="stat"><div class="stat-label">Live connections</div><div class="stat-value"><%= m.wsClients %></div><div class="stat-sub">phones and tabs listening</div></div>
+        <div class="stat"><div class="stat-label">Last sweep</div><div class="stat-value"><%= sw ? h.duration(Math.round((health.now - sw.at) / 1000)) + " ago" : "-" %></div><div class="stat-sub"><%= sw ? sw.driversOffline + " drivers offline, " + sw.ridesReleased + " rides re-queued, " + sw.requestsExpired + " requests expired" : "waiting for the first one" %></div></div>
+    </div>
+    <% if (m.slowestRoutes.length) { %>
+    <p class="muted small mt">Slowest routes (average): <%= m.slowestRoutes.map((r) => r.route + " " + r.avgMs + " ms (" + r.count + "x)").join(" · ") %></p>
+    <% } %>
+    <% } %>
+</section>
+
+<section class="card mb">
+    <div class="card-head">
         <h2>Last 7 days</h2>
         <span class="muted small"><%= trend.reduce((n, d) => n + d.trips, 0) %> trips · <%= h.money(trend.reduce((n, d) => n + d.fares, 0)) %> in fares · <%= stats.cancelledRides %> cancelled overall · average fare <%= h.money(stats.avgFare) %>, <%= stats.avgDistanceKm %> km</span>
     </div>
