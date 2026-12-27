@@ -1,4 +1,3 @@
-import type { SQLInputValue } from "node:sqlite";
 import * as db from "../../db/index.ts";
 import { ACTIVE_STATUSES, STATUS_TIMESTAMP } from "./state.ts";
 import type {
@@ -40,14 +39,18 @@ type RideColumn =
     | "otp_expires_at"
     | "otp_attempts";
 
-export function get(id: number): RideRow | null {
-    return (db.get().prepare(`${SELECT_RIDE} WHERE r.id = ?`).get(id) as RideRow | undefined) ?? null;
+type ColumnValue = string | number | null;
+
+export async function get(id: number): Promise<RideRow | null> {
+    return (await db.one<RideRow>(`${SELECT_RIDE} WHERE r.id = ?`, id)) ?? null;
 }
 
-export function activeFor(column: "rider_id" | "driver_id", userId: number): RideRow | null {
+export async function activeFor(column: "rider_id" | "driver_id", userId: number): Promise<RideRow | null> {
     return (
-        (db.get().prepare(`${SELECT_RIDE} WHERE r.${column} = ? AND r.status IN (${ACTIVE_SQL}) ORDER BY r.id DESC LIMIT 1`).get(userId) as
-            RideRow | undefined) ?? null
+        (await db.one<RideRow>(
+            `${SELECT_RIDE} WHERE r.${column} = ? AND r.status IN (${ACTIVE_SQL}) ORDER BY r.id DESC LIMIT 1`,
+            userId
+        )) ?? null
     );
 }
 
@@ -68,36 +71,30 @@ export interface NewRide {
     paymentMethod: PaymentMethod;
 }
 
-export function insert(ride: NewRide): number {
-    return Number(
-        db
-            .get()
-            .prepare(
-                `INSERT INTO rides (rider_id, pickup_name, pickup_lat, pickup_lng, drop_name, drop_lat, drop_lng,
-                                    vehicle_type, distance_km, duration_min, fare, otp, route_geometry, payment_method,
-                                    pricing_segment, fare_multiplier, fare_base, fare_distance, fare_time)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)`
-            )
-            .run(
-                ride.riderId,
-                ride.pickup.name,
-                ride.pickup.lat,
-                ride.pickup.lng,
-                ride.drop.name,
-                ride.drop.lat,
-                ride.drop.lng,
-                ride.vehicleType,
-                ride.distanceKm,
-                ride.durationMin,
-                ride.fare,
-                JSON.stringify(ride.routeGeometry),
-                ride.paymentMethod,
-                ride.pricingSegment,
-                ride.fareMultiplier,
-                ride.fareBase,
-                ride.fareDistance,
-                ride.fareTime
-            ).lastInsertRowid
+export function insert(ride: NewRide): Promise<number> {
+    return db.insert(
+        `INSERT INTO rides (rider_id, pickup_name, pickup_lat, pickup_lng, drop_name, drop_lat, drop_lng,
+                            vehicle_type, distance_km, duration_min, fare, otp, route_geometry, payment_method,
+                            pricing_segment, fare_multiplier, fare_base, fare_distance, fare_time)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)`,
+        ride.riderId,
+        ride.pickup.name,
+        ride.pickup.lat,
+        ride.pickup.lng,
+        ride.drop.name,
+        ride.drop.lat,
+        ride.drop.lng,
+        ride.vehicleType,
+        ride.distanceKm,
+        ride.durationMin,
+        ride.fare,
+        JSON.stringify(ride.routeGeometry),
+        ride.paymentMethod,
+        ride.pricingSegment,
+        ride.fareMultiplier,
+        ride.fareBase,
+        ride.fareDistance,
+        ride.fareTime
     );
 }
 
@@ -105,82 +102,89 @@ export function insert(ride: NewRide): number {
  * Move a ride to `to`, but only if nobody changed it since it was read at `version`
  * (optimistic locking). Returns false when another request won the race.
  */
-export function transition(id: number, version: number, to: RideStatus, set: Partial<Record<RideColumn, SQLInputValue>> = {}): boolean {
+export async function transition(
+    id: number,
+    version: number,
+    to: RideStatus,
+    set: Partial<Record<RideColumn, ColumnValue>> = {}
+): Promise<boolean> {
     const assignments = ["status = ?", "version = version + 1"];
-    const values: SQLInputValue[] = [to];
+    const values: ColumnValue[] = [to];
     const timestamp = STATUS_TIMESTAMP[to];
     if (timestamp) assignments.push(`${timestamp} = datetime('now')`);
     for (const [column, value] of Object.entries(set)) {
         assignments.push(`${column} = ?`);
-        values.push(value as SQLInputValue);
+        values.push(value as ColumnValue);
     }
-    const result = db
-        .get()
-        .prepare(`UPDATE rides SET ${assignments.join(", ")} WHERE id = ? AND version = ?`)
-        .run(...values, id, version);
-    return result.changes > 0;
+    const changed = await db.run(`UPDATE rides SET ${assignments.join(", ")} WHERE id = ? AND version = ?`, ...values, id, version);
+    return changed > 0;
 }
 
 /** A new trip OTP (or a cleared one), with its expiry; bumps the version so both apps refresh. */
-export function setOtp(id: number, otp: string, expiresAt: number | null): void {
-    db.get()
-        .prepare("UPDATE rides SET otp = ?, otp_expires_at = ?, otp_attempts = 0, version = version + 1 WHERE id = ?")
-        .run(otp, expiresAt, id);
+export async function setOtp(id: number, otp: string, expiresAt: number | null): Promise<void> {
+    await db.run("UPDATE rides SET otp = ?, otp_expires_at = ?, otp_attempts = 0, version = version + 1 WHERE id = ?", otp, expiresAt, id);
 }
 
 /** Counts a wrong OTP entry and returns how many there have been for the current code. */
-export function countOtpAttempt(id: number): number {
-    db.get().prepare("UPDATE rides SET otp_attempts = otp_attempts + 1 WHERE id = ?").run(id);
-    return (db.get().prepare("SELECT otp_attempts FROM rides WHERE id = ?").get(id) as { otp_attempts: number }).otp_attempts;
+export async function countOtpAttempt(id: number): Promise<number> {
+    const row = await db.one<{ otp_attempts: number }>(
+        "UPDATE rides SET otp_attempts = otp_attempts + 1 WHERE id = ? RETURNING otp_attempts",
+        id
+    );
+    return row!.otp_attempts;
 }
 
-export function markSos(id: number): void {
-    db.get().prepare("UPDATE rides SET sos_at = COALESCE(sos_at, datetime('now')), version = version + 1 WHERE id = ?").run(id);
+export async function markSos(id: number): Promise<void> {
+    await db.run("UPDATE rides SET sos_at = COALESCE(sos_at, datetime('now')), version = version + 1 WHERE id = ?", id);
 }
 
-export function setShareToken(id: number, token: string): void {
-    db.get().prepare("UPDATE rides SET share_token = COALESCE(share_token, ?) WHERE id = ?").run(token, id);
+export async function setShareToken(id: number, token: string): Promise<void> {
+    await db.run("UPDATE rides SET share_token = COALESCE(share_token, ?) WHERE id = ?", token, id);
 }
 
-export function getByShareToken(token: string): RideRow | null {
-    return (db.get().prepare(`${SELECT_RIDE} WHERE r.share_token = ?`).get(token) as RideRow | undefined) ?? null;
+export async function getByShareToken(token: string): Promise<RideRow | null> {
+    return (await db.one<RideRow>(`${SELECT_RIDE} WHERE r.share_token = ?`, token)) ?? null;
 }
 
-export function setPaymentStatus(id: number, status: RidePaymentStatus): void {
-    db.get().prepare("UPDATE rides SET payment_status = ?, version = version + 1 WHERE id = ?").run(status, id);
+export async function setPaymentStatus(id: number, status: RidePaymentStatus): Promise<void> {
+    await db.run("UPDATE rides SET payment_status = ?, version = version + 1 WHERE id = ?", status, id);
 }
 
-export function requestedOfType(vehicleType: VehicleType): RideRow[] {
-    return db
-        .get()
-        .prepare(`${SELECT_RIDE} WHERE r.status = 'requested' AND r.vehicle_type = ? ORDER BY r.id`)
-        .all(vehicleType) as unknown as RideRow[];
+export function requestedOfType(vehicleType: VehicleType): Promise<RideRow[]> {
+    return db.all<RideRow>(`${SELECT_RIDE} WHERE r.status = 'requested' AND r.vehicle_type = ? ORDER BY r.id`, vehicleType);
 }
 
 /** Requests nobody took within `seconds` of being made (or of being released by a driver). */
-export function requestsWaitingLongerThan(seconds: number): RideRow[] {
-    return db
-        .get()
-        .prepare(`${SELECT_RIDE} WHERE r.status = 'requested' AND r.requested_at <= datetime('now', ?) ORDER BY r.id`)
-        .all(`-${Math.floor(seconds)} seconds`) as unknown as RideRow[];
+export function requestsWaitingLongerThan(seconds: number): Promise<RideRow[]> {
+    return db.all<RideRow>(
+        `${SELECT_RIDE} WHERE r.status = 'requested' AND r.requested_at <= datetime('now', ?) ORDER BY r.id`,
+        `-${Math.floor(seconds)} seconds`
+    );
 }
 
 /** Rides a rider took or trips a driver made, newest first. */
-export function historyFor(column: "rider_id" | "driver_id", userId: number, page: PageQuery = {}): Page<RideRow> {
+export async function historyFor(column: "rider_id" | "driver_id", userId: number, page: PageQuery = {}): Promise<Page<RideRow>> {
     const limit = pageLimit(page);
-    const rows = db
-        .get()
-        .prepare(`${SELECT_RIDE} WHERE r.${column} = ? AND (? IS NULL OR r.id < ?) ORDER BY r.id DESC LIMIT ?`)
-        .all(userId, page.cursor ?? null, page.cursor ?? null, limit + 1) as unknown as RideRow[];
+    const rows = await db.all<RideRow>(
+        `${SELECT_RIDE} WHERE r.${column} = ? AND (?::int IS NULL OR r.id < ?) ORDER BY r.id DESC LIMIT ?`,
+        userId,
+        page.cursor ?? null,
+        page.cursor ?? null,
+        limit + 1
+    );
     return toPage(rows, limit);
 }
 
-export function list({ status = "", ...page }: { status?: RideStatus | "" } & PageQuery = {}): Page<RideRow> {
+export async function list({ status = "", ...page }: { status?: RideStatus | "" } & PageQuery = {}): Promise<Page<RideRow>> {
     const limit = pageLimit({ limit: 100, ...page });
-    const rows = db
-        .get()
-        .prepare(`${SELECT_RIDE} WHERE (? = '' OR r.status = ?) AND (? IS NULL OR r.id < ?) ORDER BY r.id DESC LIMIT ?`)
-        .all(status, status, page.cursor ?? null, page.cursor ?? null, limit + 1) as unknown as RideRow[];
+    const rows = await db.all<RideRow>(
+        `${SELECT_RIDE} WHERE (? = '' OR r.status = ?) AND (?::int IS NULL OR r.id < ?) ORDER BY r.id DESC LIMIT ?`,
+        status,
+        status,
+        page.cursor ?? null,
+        page.cursor ?? null,
+        limit + 1
+    );
     return toPage(rows, limit);
 }
 
@@ -189,69 +193,101 @@ export interface EarningsBucket {
     amount: number;
 }
 
-export function earnings(driverId: number): { today: EarningsBucket; week: EarningsBucket; total: EarningsBucket } {
-    const conn = db.get();
+export async function earnings(driverId: number): Promise<{ today: EarningsBucket; week: EarningsBucket; total: EarningsBucket }> {
     // Completed trips' fares plus cancellation fees from riders who cancelled after the driver arrived.
     // `ended` is when the ride finished either way; "today" is the day in India.
-    const sum = (where: string) =>
-        conn
-            .prepare(
-                `SELECT COALESCE(SUM(status = 'completed'), 0) AS trips,
-                        COALESCE(SUM(CASE WHEN status = 'completed' THEN fare ELSE cancellation_fee END), 0) AS amount
-                 FROM (SELECT status, fare, cancellation_fee, COALESCE(completed_at, cancelled_at) AS ended FROM rides
-                       WHERE driver_id = ? AND (status = 'completed' OR (status = 'cancelled' AND cancellation_fee > 0)))
-                 WHERE 1 = 1 ${where}`
-            )
-            .get(driverId) as unknown as EarningsBucket;
-    return {
-        today: sum("AND date(ended, '+330 minutes') = date('now', '+330 minutes')"),
-        week: sum("AND ended >= datetime('now', '-7 days')"),
-        total: sum("")
-    };
+    const sum = async (where: string) =>
+        (await db.one<EarningsBucket>(
+            `SELECT COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS trips,
+                    COALESCE(SUM(CASE WHEN status = 'completed' THEN fare ELSE cancellation_fee END), 0) AS amount
+             FROM (SELECT status, fare, cancellation_fee, COALESCE(completed_at, cancelled_at) AS ended FROM rides
+                   WHERE driver_id = ? AND (status = 'completed' OR (status = 'cancelled' AND cancellation_fee > 0))) AS finished
+             WHERE 1 = 1 ${where}`,
+            driverId
+        ))!;
+    const [today, week, total] = await Promise.all([
+        sum("AND left(datetime(ended, '+330 minutes'), 10) = left(datetime('now', '+330 minutes'), 10)"),
+        sum("AND ended >= datetime('now', '-7 days')"),
+        sum("")
+    ]);
+    return { today, week, total };
 }
 
 /** Rider totals for the admin user page. */
-export function riderSummary(riderId: number): { rides: number; completed: number; cancelled: number; spent: number } {
-    return db
-        .get()
-        .prepare(
-            `SELECT COUNT(*) AS rides,
-                    COALESCE(SUM(status = 'completed'), 0) AS completed,
-                    COALESCE(SUM(status = 'cancelled'), 0) AS cancelled,
-                    COALESCE(SUM(CASE WHEN status = 'completed' THEN fare END), 0) AS spent
-             FROM rides WHERE rider_id = ?`
-        )
-        .get(riderId) as unknown as { rides: number; completed: number; cancelled: number; spent: number };
+export async function riderSummary(riderId: number): Promise<{ rides: number; completed: number; cancelled: number; spent: number }> {
+    return (await db.one<{ rides: number; completed: number; cancelled: number; spent: number }>(
+        `SELECT COUNT(*) AS rides,
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
+                COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled,
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN fare END), 0) AS spent
+         FROM rides WHERE rider_id = ?`,
+        riderId
+    ))!;
 }
 
 /** Cheap summary of a user's rides; changes whenever any of them changes. */
-export function versionSum(userId: number): { n: number; v: number } {
-    return db
-        .get()
-        .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(version), 0) AS v FROM rides WHERE rider_id = ? OR driver_id = ?")
-        .get(userId, userId) as unknown as { n: number; v: number };
+export async function versionSum(userId: number): Promise<{ n: number; v: number }> {
+    return (await db.one<{ n: number; v: number }>(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(version), 0) AS v FROM rides WHERE rider_id = ? OR driver_id = ?",
+        userId,
+        userId
+    ))!;
 }
 
-export function stats(): Record<string, number> {
-    const conn = db.get();
-    const one = (sql: string) => Number(Object.values(conn.prepare(sql).get() as Record<string, number>)[0]);
+export async function stats(): Promise<Record<string, number>> {
+    const one = async (sql: string) => Number(Object.values((await db.one<Record<string, number>>(sql))!)[0]);
+    const [
+        users,
+        riders,
+        drivers,
+        pendingDrivers,
+        onlineDrivers,
+        activeRides,
+        ridesToday,
+        completedRides,
+        fares,
+        paymentsReceived,
+        paymentsPending,
+        cashCollected,
+        refunded,
+        cancelledRides,
+        avgFare,
+        avgDistanceKm
+    ] = await Promise.all([
+        one("SELECT COUNT(*) FROM users"),
+        one("SELECT COUNT(*) FROM users WHERE role = 'rider'"),
+        one("SELECT COUNT(*) FROM drivers WHERE verification_status = 'approved'"),
+        one("SELECT COUNT(*) FROM drivers WHERE verification_status = 'pending'"),
+        one("SELECT COUNT(*) FROM drivers WHERE is_online = 1"),
+        one(`SELECT COUNT(*) FROM rides WHERE status IN (${ACTIVE_SQL})`),
+        one("SELECT COUNT(*) FROM rides WHERE left(requested_at, 10) = left(datetime('now'), 10)"),
+        one("SELECT COUNT(*) FROM rides WHERE status = 'completed'"),
+        one("SELECT COALESCE(SUM(fare), 0) FROM rides WHERE status = 'completed'"),
+        one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'succeeded'"),
+        one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status IN ('pending', 'failed')"),
+        one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'succeeded' AND method = 'cash'"),
+        one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'refunded'"),
+        one("SELECT COUNT(*) FROM rides WHERE status = 'cancelled'"),
+        one("SELECT COALESCE(AVG(fare), 0) FROM rides WHERE status = 'completed'"),
+        one("SELECT COALESCE(AVG(distance_km), 0) FROM rides WHERE status = 'completed'")
+    ]);
     return {
-        users: one("SELECT COUNT(*) FROM users"),
-        riders: one("SELECT COUNT(*) FROM users WHERE role = 'rider'"),
-        drivers: one("SELECT COUNT(*) FROM drivers WHERE verification_status = 'approved'"),
-        pendingDrivers: one("SELECT COUNT(*) FROM drivers WHERE verification_status = 'pending'"),
-        onlineDrivers: one("SELECT COUNT(*) FROM drivers WHERE is_online = 1"),
-        activeRides: one(`SELECT COUNT(*) FROM rides WHERE status IN (${ACTIVE_SQL})`),
-        ridesToday: one("SELECT COUNT(*) FROM rides WHERE date(requested_at) = date('now')"),
-        completedRides: one("SELECT COUNT(*) FROM rides WHERE status = 'completed'"),
-        fares: one("SELECT COALESCE(SUM(fare), 0) FROM rides WHERE status = 'completed'"),
-        paymentsReceived: one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'succeeded'"),
-        paymentsPending: one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status IN ('pending', 'failed')"),
-        cashCollected: one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'succeeded' AND method = 'cash'"),
-        refunded: one("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status = 'refunded'"),
-        cancelledRides: one("SELECT COUNT(*) FROM rides WHERE status = 'cancelled'"),
-        avgFare: Math.round(one("SELECT COALESCE(AVG(fare), 0) FROM rides WHERE status = 'completed'")),
-        avgDistanceKm: Math.round(one("SELECT COALESCE(AVG(distance_km), 0) FROM rides WHERE status = 'completed'") * 10) / 10
+        users,
+        riders,
+        drivers,
+        pendingDrivers,
+        onlineDrivers,
+        activeRides,
+        ridesToday,
+        completedRides,
+        fares,
+        paymentsReceived,
+        paymentsPending,
+        cashCollected,
+        refunded,
+        cancelledRides,
+        avgFare: Math.round(avgFare!),
+        avgDistanceKm: Math.round(avgDistanceKm! * 10) / 10
     };
 }
 
@@ -264,16 +300,15 @@ export interface DayTrend {
 }
 
 /** Trips and completed fares for each of the last `days` days (oldest first, empty days included). */
-export function trend(days = 7): DayTrend[] {
-    const rows = db
-        .get()
-        .prepare(
-            `SELECT date(requested_at) AS day, COUNT(*) AS trips,
-                    SUM(status = 'completed') AS completed, SUM(status = 'cancelled') AS cancelled,
-                    COALESCE(SUM(CASE WHEN status = 'completed' THEN fare END), 0) AS fares
-             FROM rides WHERE date(requested_at) >= date('now', ?) GROUP BY day`
-        )
-        .all(`-${days - 1} days`) as unknown as DayTrend[];
+export async function trend(days = 7): Promise<DayTrend[]> {
+    const rows = await db.all<DayTrend>(
+        `SELECT left(requested_at, 10) AS day, COUNT(*) AS trips,
+                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+                SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN fare END), 0) AS fares
+         FROM rides WHERE left(requested_at, 10) >= left(datetime('now', ?), 10) GROUP BY day`,
+        `-${days - 1} days`
+    );
     const byDay = new Map(rows.map((row) => [row.day, row]));
     return Array.from({ length: days }, (_, index) => {
         const day = new Date(Date.now() - (days - 1 - index) * 86_400_000).toISOString().slice(0, 10);

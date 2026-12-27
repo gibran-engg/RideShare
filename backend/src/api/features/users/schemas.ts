@@ -28,7 +28,7 @@ export const Me = z.object({
         .openapi({ description: "True when Auth0 gives this account the admin role: it uses the admin website, not the rider/driver app" }),
     auth: z
         .object({
-            provider: z.enum(["auth0", "mock"]),
+            provider: z.enum(["supabase", "auth0", "mock"]),
             roles: z.array(z.string()).openapi({ description: "The roles in the verified access token (the Auth0 roles claim)" }),
             expiresAt: z.number().openapi({ description: "When this sign-in's access token expires (ms since the epoch)" })
         })

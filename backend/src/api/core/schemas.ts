@@ -32,3 +32,8 @@ export function page<T extends z.ZodType>(item: T) {
 export function toPage<T, R>(result: Page<T>, map: (item: T) => R) {
     return { items: result.items.map(map), nextCursor: result.nextCursor };
 }
+
+/** Like toPage, for a mapping that has to look something up. */
+export async function toPageAsync<T, R>(result: Page<T>, map: (item: T) => Promise<R>) {
+    return { items: await Promise.all(result.items.map(map)), nextCursor: result.nextCursor };
+}

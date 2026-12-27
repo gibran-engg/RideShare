@@ -134,14 +134,16 @@ function parseRoute(value: string | null): [number, number][] | null {
  * driver's live position; the driver sees the rider's phone only once they are the assigned
  * driver (open requests shown to other nearby drivers carry no phone number). Nobody else gets a ride.
  */
-export function toRide(row: RideRow | null, viewerId: number) {
+export async function toRide(row: RideRow | null, viewerId: number) {
     if (!row) return null;
     const isRider = row.rider_id === viewerId;
     const isAssignedDriver = row.driver_id != null && row.driver_id === viewerId;
     const active = rideState.isActive(row.status);
     const showOtp =
         isRider && row.status === "arrived" && Boolean(row.otp) && row.otp_expires_at != null && row.otp_expires_at > Date.now();
-    const myRating = row.status === "completed" ? ratings.byRater(row.id, viewerId) : null;
+    const myRating = row.status === "completed" ? await ratings.byRater(row.id, viewerId) : null;
+    const riderRating = await ratings.summary(row.rider_id);
+    const driverRating = row.driver_id ? await ratings.summary(row.driver_id) : null;
     return {
         id: row.id,
         status: row.status,
@@ -175,7 +177,7 @@ export function toRide(row: RideRow | null, viewerId: number) {
         // The OTP exists only once the driver has arrived, and only the rider ever sees it.
         otp: showOtp ? row.otp : null,
         otpExpiresAt: showOtp ? new Date(row.otp_expires_at!).toISOString() : null,
-        rider: { name: row.rider_name, phone: isAssignedDriver && active ? row.rider_phone : null, rating: ratings.summary(row.rider_id) },
+        rider: { name: row.rider_name, phone: isAssignedDriver && active ? row.rider_phone : null, rating: riderRating },
         driver: row.driver_id
             ? {
                   name: row.driver_name,
@@ -185,7 +187,7 @@ export function toRide(row: RideRow | null, viewerId: number) {
                       isRider && active && row.driver_lat != null && row.driver_lng != null
                           ? { lat: row.driver_lat, lng: row.driver_lng }
                           : null,
-                  rating: ratings.summary(row.driver_id)
+                  rating: driverRating!
               }
             : null,
         myRating: myRating ? { stars: myRating.stars, tags: parseTags(myRating.tags), comment: myRating.comment } : null,

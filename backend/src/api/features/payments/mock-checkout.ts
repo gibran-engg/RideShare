@@ -52,13 +52,13 @@ function mockCheckoutRouter() {
 </main></body></html>`);
     });
 
-    router.post("/pay/mock/:session", express.urlencoded({ extended: false, limit: "2kb" }), (req, res) => {
+    router.post("/pay/mock/:session", express.urlencoded({ extended: false, limit: "2kb" }), async (req, res) => {
         const session = gateway().session(String(req.params.session));
         if (!session) throw new AppError("NOT_FOUND", "This checkout has expired. Go back to RideShare and try again.");
         const outcome = req.body?.outcome === "succeeded" ? "succeeded" : "failed";
         // Exactly what a real provider does: a signed server-to-server webhook, then a browser redirect.
         const { rawBody, signature } = gateway().webhookFor(session.id, outcome);
-        payments.handleWebhook(rawBody, signature);
+        await payments.handleWebhook(rawBody, signature);
         const back = new URL(session.returnUrl);
         back.searchParams.set("payment", outcome);
         res.redirect(303, back.href);

@@ -6,18 +6,32 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Server } from "node:http";
+import { pgFromTemplate } from "./pg.ts";
 
 if (!process.env.RIDESHARE_TEST_DIR) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rideshare-test-"));
     Object.assign(process.env, {
         RIDESHARE_TEST_DIR: dir,
         NODE_ENV: "test",
-        DATABASE_PATH: path.join(dir, "test.db"),
+        // A real Postgres in-process (PGlite), whatever DATABASE_URL the developer keeps in .env. To run the same tests on
+        // a Postgres server, set TEST_DATABASE_URL: they then use their own schema there (see `npm run test:postgres`).
+        DATABASE_URL: process.env.TEST_DATABASE_URL || "",
+        DATABASE_SCHEMA: process.env.TEST_DATABASE_URL ? `test_${Date.now().toString(36)}` : "",
+        // A copy of a finished, migrated database: far quicker than creating one from nothing in every test process.
+        DATABASE_PATH: pgFromTemplate(path.join(dir, "pg")),
         UPLOAD_DIR: path.join(dir, "uploads"),
         SESSION_SECRET: "test-secret",
         PAYMENT_WEBHOOK_SECRET: "test-webhook-secret",
         MOCK_OAUTH_ENABLED: "true",
         // Tests sign in through the dev provider, which stands in for Auth0.
+        // ...and not through Supabase either, whatever the developer keeps in .env.
+        AUTH_PROVIDER: "",
+        SUPABASE_URL: "",
+        SUPABASE_PUBLISHABLE_KEY: "",
+        DOCUMENT_STORAGE: "",
+        SUPABASE_SECRET_KEY: "",
+        REQUIRE_PHONE_VERIFICATION: "",
+        DEMO_REAL_LOGIN: "",
         AUTH0_DOMAIN: "",
         AUTH0_AUDIENCE: "",
         AUTH0_APP_CLIENT_ID: "",

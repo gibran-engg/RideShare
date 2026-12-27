@@ -9,16 +9,16 @@ const SELECT_PAYMENT = `
     JOIN users rider ON rider.id = p.rider_id
     LEFT JOIN users driver ON driver.id = p.driver_id`;
 
-export function get(id: number): PaymentRow | null {
-    return (db.get().prepare(`${SELECT_PAYMENT} WHERE p.id = ?`).get(id) as PaymentRow | undefined) ?? null;
+export async function get(id: number): Promise<PaymentRow | null> {
+    return (await db.one<PaymentRow>(`${SELECT_PAYMENT} WHERE p.id = ?`, id)) ?? null;
 }
 
-export function forRide(rideId: number): PaymentRow | null {
-    return (db.get().prepare(`${SELECT_PAYMENT} WHERE p.ride_id = ?`).get(rideId) as PaymentRow | undefined) ?? null;
+export async function forRide(rideId: number): Promise<PaymentRow | null> {
+    return (await db.one<PaymentRow>(`${SELECT_PAYMENT} WHERE p.ride_id = ?`, rideId)) ?? null;
 }
 
-export function byProviderRef(ref: string): PaymentRow | null {
-    return (db.get().prepare(`${SELECT_PAYMENT} WHERE p.provider_ref = ?`).get(ref) as PaymentRow | undefined) ?? null;
+export async function byProviderRef(ref: string): Promise<PaymentRow | null> {
+    return (await db.one<PaymentRow>(`${SELECT_PAYMENT} WHERE p.provider_ref = ?`, ref)) ?? null;
 }
 
 export interface NewPayment {
@@ -32,56 +32,63 @@ export interface NewPayment {
     provider: string;
 }
 
-export function insert(payment: NewPayment): number {
-    return Number(
-        db
-            .get()
-            .prepare(
-                `INSERT INTO payments (ride_id, rider_id, driver_id, amount, currency, method, status, provider, paid_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'succeeded' THEN datetime('now') END)`
-            )
-            .run(
-                payment.rideId,
-                payment.riderId,
-                payment.driverId,
-                payment.amount,
-                payment.currency,
-                payment.method,
-                payment.status,
-                payment.provider,
-                payment.status
-            ).lastInsertRowid
+export function insert(payment: NewPayment): Promise<number> {
+    return db.insert(
+        `INSERT INTO payments (ride_id, rider_id, driver_id, amount, currency, method, status, provider, paid_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'succeeded' THEN datetime('now') END)`,
+        payment.rideId,
+        payment.riderId,
+        payment.driverId,
+        payment.amount,
+        payment.currency,
+        payment.method,
+        payment.status,
+        payment.provider,
+        payment.status
     );
 }
 
-export function setProviderRef(id: number, ref: string, method: PaymentMethod): void {
-    db.get()
-        .prepare(
-            "UPDATE payments SET provider_ref = ?, method = ?, status = 'pending', failure_reason = NULL, updated_at = datetime('now') WHERE id = ?"
-        )
-        .run(ref, method, id);
+export async function setProviderRef(id: number, ref: string, method: PaymentMethod): Promise<void> {
+    await db.run(
+        "UPDATE payments SET provider_ref = ?, method = ?, status = 'pending', failure_reason = NULL, updated_at = datetime('now') WHERE id = ?",
+        ref,
+        method,
+        id
+    );
 }
 
 /** Change status only if it is currently one of `from` (guards against out-of-order callbacks). */
-export function updateStatus(id: number, from: PaymentStatus[], to: PaymentStatus, failureReason: string | null = null): boolean {
+export async function updateStatus(
+    id: number,
+    from: PaymentStatus[],
+    to: PaymentStatus,
+    failureReason: string | null = null
+): Promise<boolean> {
     const stamp = to === "succeeded" ? ", paid_at = datetime('now')" : to === "refunded" ? ", refunded_at = datetime('now')" : "";
-    return (
-        db
-            .get()
-            .prepare(
-                `UPDATE payments SET status = ?, failure_reason = ?, updated_at = datetime('now')${stamp}
-                 WHERE id = ? AND status IN (${from.map(() => "?").join(", ")})`
-            )
-            .run(to, failureReason, id, ...from).changes > 0
+    const changed = await db.run(
+        `UPDATE payments SET status = ?, failure_reason = ?, updated_at = datetime('now')${stamp}
+         WHERE id = ? AND status IN (${from.map(() => "?").join(", ")})`,
+        to,
+        failureReason,
+        id,
+        ...from
     );
+    return changed > 0;
 }
 
-export function listFor(column: "rider_id" | "driver_id" | null, userId: number | null, page: PageQuery = {}): Page<PaymentRow> {
+export async function listFor(
+    column: "rider_id" | "driver_id" | null,
+    userId: number | null,
+    page: PageQuery = {}
+): Promise<Page<PaymentRow>> {
     const limit = pageLimit(page);
-    const where = column ? `p.${column} = ?` : "? IS NULL";
-    const rows = db
-        .get()
-        .prepare(`${SELECT_PAYMENT} WHERE ${where} AND (? IS NULL OR p.id < ?) ORDER BY p.id DESC LIMIT ?`)
-        .all(userId, page.cursor ?? null, page.cursor ?? null, limit + 1) as unknown as PaymentRow[];
+    const where = column ? `p.${column} = ?` : "?::int IS NULL";
+    const rows = await db.all<PaymentRow>(
+        `${SELECT_PAYMENT} WHERE ${where} AND (?::int IS NULL OR p.id < ?) ORDER BY p.id DESC LIMIT ?`,
+        userId,
+        page.cursor ?? null,
+        page.cursor ?? null,
+        limit + 1
+    );
     return toPage(rows, limit);
 }

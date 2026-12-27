@@ -17,8 +17,7 @@ flowchart LR
         ADM[Admin routes<br/>/admin]
         OA[Demo sign-in<br/>/oauth]
     end
-    DB[(SQLite file<br/>WAL mode)]
-    BK[(Backups<br/>data/backups)]
+    DB[(Postgres<br/>Supabase, or PGlite locally)]
     AUTH0[Auth0<br/>JWT issuer]
     MAPS[Ola Maps / OSRM<br/>routes, places]
     W -->|HTTPS + JWT| API
@@ -42,12 +41,12 @@ Every design call helps one of these and costs another. Here are the ones that d
 
 | Decision | Helps | Costs |
 |---|---|---|
-| One process, one SQLite file | Maintainable (nothing to operate), reliable (no network between app and data) | Scalable: one machine, no second instance |
+| One app process, Postgres underneath (hosted Supabase, or PGlite inside the process for development and the demo) | Maintainable (managed database, backups and point-in-time recovery are the host's job), reliable (data outlives the app's disk) | A network hop to the database; the app is still one process ([section 5](#5-what-stops-it-running-on-two-servers)) |
 | Server computes the fare; app only holds a quote id | Reliable (no tampering) | Scalable: quotes live in memory ([section 5](#5-what-stops-it-running-on-two-servers)) |
 | Ride lifecycle as a state machine with an optimistic lock | Reliable (illegal moves and double accepts impossible) | A little code; a lost race returns 409 and the client retries |
 | `Idempotency-Key` on booking and checkout | Reliable (a double tap never books twice) | A stored response per key for 24 h |
 | Live updates push "refresh", the app re-fetches | Maintainable (one message type) | More requests than pushing the data; fine at this size |
-| Routes → services → repositories, SQL only in repositories | Maintainable (a Postgres move touches the repositories) | A few more files |
+| Routes → services → repositories, SQL only in repositories | Maintainable (the SQLite-to-Postgres move touched the repositories and what awaited them, not the routes' logic) | A few more files |
 | TypeScript, zod on every endpoint, OpenAPI generated from the same schemas | Maintainable, for people and for AI agents working in the code | Build-time strictness |
 
 ## 3. Why it breaks, and what happens when it does
@@ -62,10 +61,10 @@ The video's three causes: hardware, software, people (and, now, AI-written code 
 | **The sweeper stops** (a bug, a wedged event loop) | Stuck requests and ghost cabs would pile up silently. | The sweeper writes a heartbeat every sweep; `/api/v1/health/ready` goes 503 and the admin System health card says so within a minute. |
 | **Two people do the same thing at once** (five drivers accept one ride, a double tap, a payment webhook delivered twice) | Exactly one wins; the rest get a clear 409 or the saved response. | Optimistic lock on `rides.version`, per-user idempotency, `UNIQUE` payment per ride, idempotent webhook handling. `tests/api/concurrency.test.ts` fires these for real. **It found a bug in the first version of the idempotency layer** (see below). |
 | **The routing provider (Ola, OSRM) is down or slow** | The estimate falls back to a straight-line distance with a margin; the booking still works. | `services/places`, falls back Ola → OSRM → estimate. |
-| **A migration goes wrong** | Existing data could be left half-changed. | Each migration is one transaction; a copy of the database is saved before any migration runs on existing data (`pre-migration-v<n>-…db`). |
+| **A migration goes wrong** | Existing data could be left half-changed. | Each migration is one transaction, and on a shared Postgres the runner takes an advisory lock so two starting processes take turns; `schema_migrations` records what ran. Back up first (Supabase keeps daily backups; see [`deploy.md`](deploy.md)). |
 | **A bad deploy** | Broken screens or a broken API. | CI gates (types, lint, tests, audit), the container is built and smoke-tested in CI, `npm run smoke` after a deploy, rollback steps in [`deploy.md`](deploy.md). |
-| **Someone deletes or corrupts data** | | Scheduled and on-demand backups made with `VACUUM INTO`, verified with SQLite's integrity check, restorable with `npm run db:restore`. Tested by actually restoring. |
-| **The disk is lost** | Everything on it, backups included, if they are on the same disk. | Not covered. Point `BACKUP_DIR` at another volume or copy it off the machine; or move to Postgres (hosted, replicated). |
+| **Someone deletes or corrupts data** | | Supabase keeps daily backups (and point-in-time recovery on paid plans); `pg_dump` takes one on demand. The app no longer makes its own backups. |
+| **The app's disk is lost** | Uploaded documents (`data/uploads`) and, without `DATABASE_URL`, the local demo database. | The database lives on Supabase, so accounts, rides and payments survive. Uploads are on local disk by default; with `DOCUMENT_STORAGE=supabase` they live in a private Supabase Storage bucket and survive a restart (`src/services/storage/`). |
 | **A person makes a config mistake** | The most common real-world cause. | Configuration is read in one place (`config.ts`); the demo refuses to start on a database with real accounts; production refuses to run the test sign-in without `DEMO_MODE`; the smoke test checks that headers and "docs hidden" survived. |
 
 **The bug the concurrency tests found.** `Idempotency-Key` stored the first response, but a double tap sends the second request *before* the first one has finished, and booking spends a few hundred milliseconds looking up a route. Both requests passed the "have I seen this key?" check, and the second then got "you already have a ride in progress" instead of the first request's answer. With the route lookup made realistically slow, 4 of 5 taps failed. Fix: a request with a key that is already running waits for it and then receives its stored response. (The test only caught it once routing was slow like the real thing; with an instant fake router the requests never overlapped. That is the video's point about bugs that "only show up with real users at the same time".)
@@ -89,16 +88,16 @@ How to read this:
 - **No errors at any level**, up to 200 requests in flight. Past the peak, throughput stops growing and latency climbs: that is a single Node thread being full, which is the normal sign it is time to run more copies.
 - **Read throughput is 300-850 requests per second per process.** If a screen refreshes every 5 seconds, that is on the order of 1,500-4,000 people looking at the app at once. A city's worth of drivers and riders would need more; a demo, a portfolio, or a pilot does not.
 - **The slowest read is trip history (343 req/s)**: it joins three tables and builds a large JSON body. Expected, and cheap to improve if it ever matters (trim the payload).
-- **Writes: about 216 driver positions per second and 235 new rides per second, one commit each.** That is only the cost of SQLite's default of flushing to disk on every commit (full durability). Measured on the same PC: **273 commits/s with `synchronous=FULL`, 11,099 with `synchronous=NORMAL`**, about 40 times more. Drivers report every 8 seconds, so 216 writes/s is about 1,700 drivers online at once before any write queue forms.
+- **Writes were measured on the old SQLite file** (about 216 driver positions and 235 new rides per second) and are **not re-measured for Postgres yet**. `npm run loadtest` now measures the local PGlite engine; against Supabase the number is set by the network round trip to the database (tens of milliseconds from India to Mumbai means a few dozen sequential writes per second per connection, many more across the pool), so expect a different shape: slower single writes, far more of them in parallel.
 
-**Pending decision (not changed).** `synchronous=NORMAL` is the standard SQLite setting for WAL mode: it cannot corrupt the database, but after a power cut or OS crash (not an app crash) the last few commits can be lost. That is fine for position updates and a risk for "payment succeeded". The choice is durability against write speed, and nothing here is near the write limit, so it stays on `FULL`. If write load ever matters, the clean answer is `NORMAL` for position updates only, or Postgres.
+The SQLite durability question (`synchronous=FULL` or `NORMAL`) no longer exists: Postgres commits are durable by default and the host handles it.
 
 **What to change at what size** (the video's "don't jump to level three for an app with 100 users"):
 
 | Level | Trigger to move up | What changes |
 |---|---|---|
 | **1. One process (today)** | | |
-| **2. Hosted Postgres, still one app process** | Data must survive restarts (a real pilot); or writes need to exceed ~200/s; or the admin site needs to run as a separate service | The data layer becomes asynchronous (about 15 files; the SQL, schema and tests carry over). Decision 106. Also gives managed backups and point-in-time recovery. |
+| **2. Hosted Postgres, still one app process (done)** | Data must survive restarts (a real pilot); or writes need to exceed ~200/s; or the admin site needs to run as a separate service | The data layer became asynchronous and the SQL moved to Postgres (decision 106 and the Postgres round in [`decision.md`](decision.md)). Gives managed backups and point-in-time recovery; the admin site can now run as its own process against the same database. |
 | **3. Two or more app processes behind a load balancer** | One process is at its CPU limit (p95 over budget at normal load) or one crash must not stop the service | Needs [section 5](#5-what-stops-it-running-on-two-servers) first. Add a Redis (or Postgres table) for shared quotes, rate limits and idempotency locks; use Postgres `LISTEN/NOTIFY` or Redis pub/sub so every instance tells its sockets to refresh. |
 | **4. Read replicas, caching, a queue, sharding by city** | A single Postgres is the bottleneck, or SMS/email sends slow requests | A queue for slow work (SMS, receipts); a cache for hot reads such as nearby cabs; sharding only when one database cannot hold the data. |
 
@@ -115,17 +114,17 @@ None of these is a bug today; they are the exact places that would misbehave the
 | `shared/events.ts` event bus and `api/core/realtime.ts` | In-process events, plus a 10 s fingerprint poll | Changes made through instance A reach A's sockets instantly, B's only on the poll |
 | `dispatch/service.ts` sweeper | A timer in every process | Safe (each change is version-checked) but duplicated work and duplicate log lines |
 | `shared/metrics.ts` | In-memory counters | The System health card shows whichever instance wrote last |
-| The SQLite file | A local file | Two machines can't share it. This is the real wall; see level 2. |
+| The local demo database (PGlite) | Files owned by one process | Only the no-`DATABASE_URL` demo is limited this way; with `DATABASE_URL` the database is shared and this row no longer applies. |
 
 Already shared and fine: the admin site's sessions and the idempotency records are in the database.
 
 ## 6. Data and consistency
 
 - **SQL, not NoSQL** (decision 106). "Count the joins": rides, payments, ratings, OTP attempts and chat all reference each other, and money must be exactly right.
-- **Transactions.** `db.transaction` wraps every multi-step change in `BEGIN IMMEDIATE`; completing a ride and opening its payment commit together or not at all. `tests/api/concurrency.test.ts` checks two simultaneous completes open one payment.
-- **Isolation by optimistic lock.** A ride has a `version`; a status change succeeds only if nobody changed it since it was read. Two drivers accepting the same ride: one wins, the other gets `RIDE_UNAVAILABLE`.
-- **Indexes, chosen from evidence.** `tests/unit/query-plans.test.ts` runs a whole ride through the services, records every SQL statement and asks SQLite for its plan; any statement that reads a whole table fails the build unless it is on a short allow-list with a reason. It found three missing indexes (`otp_codes`, `notifications`, online drivers) and two redundant ones (`rides(rider_id)`, `rides(driver_id)`, already covered by the history indexes, so every ride write was updating them for nothing): migration 005. The video's trade-off, applied: an index makes reads faster and writes slower, so only add what a query plan asks for.
-- **B-tree, write-ahead log.** SQLite is a B-tree database with a write-ahead log, the read-heavy design the video points to for an app people browse all day. Backups use `VACUUM INTO` because the log means copying the file by hand loses recent writes (there is a test that shows it).
+- **Transactions.** `db.transaction` wraps every multi-step change in a Postgres transaction (calls inside it join it automatically, however deep or async); completing a ride and opening its payment commit together or not at all. `tests/api/concurrency.test.ts` checks two simultaneous completes open one payment.
+- **Isolation by optimistic lock, and by the database.** A ride has a `version`; a status change succeeds only if nobody changed it since it was read. Two drivers accepting the same ride: one wins, the other gets `RIDE_UNAVAILABLE`. SQLite ran one writer at a time, so "one live ride per rider" and "one live ride per driver" were checked in code; with Postgres's concurrent writers they are enforced by partial unique indexes (`idx_rides_one_active_per_rider`, `idx_rides_one_active_per_driver`), and a violation becomes `ACTIVE_RIDE_EXISTS`.
+- **Indexes, chosen from evidence.** `tests/unit/query-plans.test.ts` runs a whole ride through the services, records every SQL statement and asks Postgres for its plan (with sequential scans switched off, so a "Seq Scan" that remains means no index could serve the statement); any statement that reads a whole table fails the build unless it is on a short allow-list with a reason. It found three missing indexes (`otp_codes`, `notifications`, online drivers) and two redundant ones (`rides(rider_id)`, `rides(driver_id)`, already covered by the history indexes, so every ride write was updating them for nothing): migration 005. The video's trade-off, applied: an index makes reads faster and writes slower, so only add what a query plan asks for.
+- **B-tree, write-ahead log.** Postgres is a B-tree database with a write-ahead log, the read-heavy design the video points to for an app people browse all day. Timestamps stay `TEXT` in `YYYY-MM-DD HH:MM:SS` UTC, and a small SQL function `datetime()` (migration 001) keeps the SQLite-style `datetime('now', '-5 minutes')` calls working unchanged.
 
 ## 7. What the video recommends that this project deliberately does not do
 
@@ -143,8 +142,7 @@ Already shared and fine: the admin site's sessions and the idempotency records a
 
 ```bash
 cd backend
-npm test                 # includes concurrency, query-plan, backup/restore, readiness and smoke tests
+npm test                 # includes concurrency, query-plan, readiness and smoke tests
 npm run loadtest         # section 4 (add -- --quick for a fast pass)
-npm run db:backup        # then: npm run db:restore -- latest   (stop the server first)
 npm run smoke -- http://127.0.0.1:3000
 ```

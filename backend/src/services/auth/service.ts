@@ -3,6 +3,8 @@ import { AppError } from "../../shared/errors.ts";
 import type { UserRow } from "../../shared/types.ts";
 import * as users from "../users/service.ts";
 import type { AccessToken } from "./jwt.ts";
+import { fromSupabase } from "./supabase.ts";
+import type { SupabaseUser, UserInfo } from "./supabase.ts";
 
 /**
  * The local account behind a verified access token. Auth0 owns who the user is (sign-in, passwords,
@@ -13,7 +15,7 @@ import type { AccessToken } from "./jwt.ts";
 const linking = new Map<string, Promise<UserRow>>();
 
 export async function userFor(token: AccessToken): Promise<UserRow> {
-    const known = users.getByIdentity(config.identity.provider, token.subject);
+    const known = await users.getByIdentity(config.identity.provider, token.subject);
     return users.applyRoles(known ?? (await linkOnce(token)), token.roles);
 }
 
@@ -27,23 +29,20 @@ function linkOnce(token: AccessToken): Promise<UserRow> {
     return pending;
 }
 
-interface UserInfo {
-    sub?: string;
-    email?: string;
-    email_verified?: boolean;
-    name?: string;
-    picture?: string;
-}
-
 async function link(token: AccessToken): Promise<UserRow> {
     let info: UserInfo;
     try {
         const res = await fetch(config.identity.userinfoUrl, {
-            headers: { authorization: `Bearer ${token.raw}` },
+            // Supabase wants its publishable key next to the user's token.
+            headers: {
+                authorization: `Bearer ${token.raw}`,
+                ...(config.identity.provider === "supabase" ? { apikey: config.identity.appClientId } : {})
+            },
             signal: AbortSignal.timeout(5000)
         });
         if (!res.ok) throw new Error(`userinfo answered ${res.status}`);
-        info = (await res.json()) as UserInfo;
+        const body = (await res.json()) as UserInfo;
+        info = config.identity.provider === "supabase" ? fromSupabase(body as SupabaseUser) : body;
     } catch (err) {
         console.error("Loading the user's profile failed:", (err as Error).message);
         throw new AppError("SERVICE_UNAVAILABLE", "We couldn't load your profile from sign-in. Please try again.");
@@ -58,5 +57,5 @@ async function link(token: AccessToken): Promise<UserRow> {
         name: info.name || null,
         picture: info.picture || null
     };
-    return users.signIn(profile, "app").user;
+    return (await users.signIn(profile, "app")).user;
 }

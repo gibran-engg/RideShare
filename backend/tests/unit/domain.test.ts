@@ -1,7 +1,6 @@
 import "../helpers/env.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { AppError, ERROR_STATUS } from "../../src/shared/errors.ts";
 import * as activity from "../../src/services/activity/service.ts";
 import * as db from "../../src/db/index.ts";
@@ -13,7 +12,7 @@ import { toPage, pageLimit } from "../../src/shared/pagination.ts";
 const STATUSES: RideStatus[] = ["requested", "accepted", "arrived", "in_progress", "completed", "cancelled"];
 const ACTORS = ["rider", "driver", "admin"] as const;
 
-test("ride state machine: exactly the documented transitions are legal", () => {
+await test("ride state machine: exactly the documented transitions are legal", () => {
     const legal = new Set([
         "requested>accepted:driver",
         "requested>cancelled:rider",
@@ -45,7 +44,7 @@ test("ride state machine: exactly the documented transitions are legal", () => {
     }
 });
 
-test("ride state machine: finished rides are terminal and riders can't cancel a started trip", () => {
+await test("ride state machine: finished rides are terminal and riders can't cancel a started trip", () => {
     for (const to of STATUSES) {
         for (const actor of ACTORS) {
             assert.ok(!rideState.canTransition("completed", to, actor));
@@ -57,7 +56,7 @@ test("ride state machine: finished rides are terminal and riders can't cancel a 
     assert.ok(!rideState.isActive("completed"));
 });
 
-test("every error code maps to an HTTP status", () => {
+await test("every error code maps to an HTTP status", () => {
     for (const [code, status] of Object.entries(ERROR_STATUS)) {
         const err = new AppError(code as keyof typeof ERROR_STATUS, "x");
         assert.equal(err.status, status);
@@ -65,38 +64,65 @@ test("every error code maps to an HTTP status", () => {
     }
 });
 
-test("migrations build the full schema on an empty database and are idempotent", () => {
-    const conn = new DatabaseSync(":memory:");
-    const applied = db.migrate(conn);
+await test("migrations build the full schema once", async () => {
+    await db.ready();
     const files = db.migrationFiles();
+    assert.equal(await db.schemaVersion(), files.at(-1)!.version);
+    const applied = await db.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version");
     assert.deepEqual(
-        applied,
-        files.map((file) => file.version)
+        applied.map((row) => row.version),
+        files.map((file) => file.version),
+        "each migration is recorded exactly once"
     );
-    assert.equal(db.schemaVersion(conn), files.at(-1)!.version);
-    assert.deepEqual(db.migrate(conn), [], "second run applies nothing");
 
-    const tables = (conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name);
+    const tables = (
+        await db.all<{ table_name: string }>("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()")
+    ).map((row) => row.table_name);
     for (const table of ["users", "rides", "payments", "activity_events", "idempotency_keys"]) assert.ok(tables.includes(table), table);
-    const rideColumns = (conn.prepare("PRAGMA table_info(rides)").all() as { name: string }[]).map((row) => row.name);
+    const rideColumns = (
+        await db.all<{ column_name: string }>(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'rides'"
+        )
+    ).map((row) => row.column_name);
     assert.ok(rideColumns.includes("payment_method") && rideColumns.includes("payment_status"));
-    conn.close();
 });
 
-test("migrations upgrade a database created before migrations existed", () => {
-    const conn = new DatabaseSync(":memory:");
-    // A round-2 database: the original schema, user_version 0.
-    conn.exec(
-        "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT, picture TEXT, role TEXT, phone TEXT, phone_verified INTEGER NOT NULL DEFAULT 0, onboarding_complete INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')), last_login_at TEXT)"
+await test("datetime() gives the same text timestamps SQLite did, so stored times and queries keep their shape", async () => {
+    const now = await db.one<{ t: string; later: string; earlier: string }>(
+        "SELECT datetime('now') AS t, datetime('now', '+330 minutes') AS later, datetime('now', ?) AS earlier",
+        "-2 days"
     );
-    conn.exec("INSERT INTO users (email) VALUES ('old@example.test')");
-    db.migrate(conn);
-    assert.equal((conn.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n, 1, "existing rows kept");
-    assert.equal(db.schemaVersion(conn), db.migrationFiles().at(-1)!.version);
-    conn.close();
+    assert.match(now!.t, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    const ms = (value: string) => Date.parse(value.replace(" ", "T") + "Z");
+    assert.ok(Math.abs(ms(now!.later) - ms(now!.t) - 330 * 60_000) < 2000);
+    assert.ok(Math.abs(ms(now!.t) - ms(now!.earlier) - 2 * 86_400_000) < 2000);
 });
 
-test("payment webhooks: only correctly signed bodies are accepted", () => {
+await test("email addresses are unique ignoring case", async () => {
+    await db.run("INSERT INTO users (email) VALUES (?)", "Case@Example.test");
+    await assert.rejects(
+        () => db.run("INSERT INTO users (email) VALUES (?)", "case@example.TEST"),
+        (err: unknown) => db.isUniqueViolation(err)
+    );
+    await db.run("DELETE FROM users WHERE lower(email) = 'case@example.test'");
+});
+
+await test("a failed transaction leaves nothing behind, and nested ones join the outer", async () => {
+    await assert.rejects(
+        db.transaction(async () => {
+            await db.run("INSERT INTO users (email) VALUES (?)", "rollback@example.test");
+            await db.transaction(async () => {
+                await db.run("INSERT INTO users (email) VALUES (?)", "rollback2@example.test");
+            });
+            throw new Error("boom");
+        }),
+        /boom/
+    );
+    const left = await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE email LIKE 'rollback%@example.test'");
+    assert.equal(left!.n, 0);
+});
+
+await test("payment webhooks: only correctly signed bodies are accepted", () => {
     const gateway = new paymentGateway.MockGateway();
     const session = gateway.createCheckout({
         paymentId: 1,
@@ -127,7 +153,7 @@ test("payment webhooks: only correctly signed bodies are accepted", () => {
     assert.equal(gateway.verifyWebhook("not json", paymentGateway.sign("not json")), null);
 });
 
-test("activity: ride events land on both participants' timelines", () => {
+await test("activity: ride events land on both participants' timelines", () => {
     const entries = activity.entriesFor("ride.accepted", { rideId: 7, riderId: 1, driverId: 2, actorId: 2 });
     assert.deepEqual(
         entries.map((e) => [e.userId, e.type, e.entityId, e.metadata?.by]),
@@ -149,7 +175,7 @@ test("activity: ride events land on both participants' timelines", () => {
     for (const type of ["auth.signed_in", "ride.completed", "payment.succeeded"]) assert.ok(activity.ACTIVITY_LABELS[type], type);
 });
 
-test("pagination: cursor is the last id, and only when there is more", () => {
+await test("pagination: cursor is the last id, and only when there is more", () => {
     const rows = [{ id: 9 }, { id: 7 }, { id: 4 }];
     assert.deepEqual(toPage(rows, 2), { items: [{ id: 9 }, { id: 7 }], nextCursor: 7 });
     assert.deepEqual(toPage(rows.slice(0, 2), 2), { items: [{ id: 9 }, { id: 7 }], nextCursor: null });

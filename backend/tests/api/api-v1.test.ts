@@ -9,23 +9,20 @@ import { App, GHATKOPAR, POWAI, onboard, stamp } from "../helpers/app.ts";
 import type { Json } from "../helpers/app.ts";
 import { Client } from "../helpers/client.ts";
 
-let urls: Awaited<ReturnType<typeof startServers>>;
-test.before(async () => {
-    urls = await startServers();
-});
-test.after(() => stopServers());
+const urls = await startServers();
 
 const V1 = { prefix: "/api/v1" as const };
 
-function adminId(): number {
-    return users.findOrCreateFromIdentity({ provider: "test", subject: "admin", email: "admin@example.test", emailVerified: true }).user.id;
+async function adminId(): Promise<number> {
+    return (await users.findOrCreateFromIdentity({ provider: "test", subject: "admin", email: "admin@example.test", emailVerified: true }))
+        .user.id;
 }
 
 /** An approved, online driver near Ghatkopar, signed in to /api/v1. */
 async function readyDriver(vehicleType = "car"): Promise<App> {
     const email = stamp("v1-driver");
     const driver = await onboard(urls.api, "driver", email, { vehicleType, ...V1 });
-    drivers.review(users.getByEmail(email)!.id, adminId(), "approved");
+    await drivers.review((await users.getByEmail(email))!.id, await adminId(), "approved");
     await driver.ok("POST", "/driver/location", { lat: 19.09, lng: 72.91 });
     await driver.ok("POST", "/driver/online", { online: true });
     return driver;
@@ -41,7 +38,7 @@ async function completedRide(rider: App, driver: App, paymentMethod = "cash"): P
     return (await driver.ok("POST", `/rides/${ride.id}/complete`)).ride;
 }
 
-test("v1 errors have a stable code, message and field details", async () => {
+await test("v1 errors have a stable code, message and field details", async () => {
     const anonymous = new App(urls.api, "/api/v1");
     const unauth = await anonymous.call("GET", "/me");
     assert.equal(unauth.status, 401);
@@ -73,7 +70,7 @@ test("v1 errors have a stable code, message and field details", async () => {
     assert.equal(unknown.body.error.code, "NOT_FOUND");
 });
 
-test("the first request with a new user's JWT creates their account", async () => {
+await test("the first request with a new user's JWT creates their account", async () => {
     const email = stamp("first");
     const app = new App(urls.api, "/api/v1");
     const me = await app.signIn(email);
@@ -88,7 +85,7 @@ test("the first request with a new user's JWT creates their account", async () =
     assert.equal(timeline.items[0].metadata.app, "app");
 });
 
-test("an account with the admin role is flagged so the web app sends it to the admin website", async () => {
+await test("an account with the admin role is flagged so the web app sends it to the admin website", async () => {
     const admin = new App(urls.api, "/api/v1");
     const me = await admin.signIn("admin@example.test");
     assert.equal(me.isAdmin, true);
@@ -101,7 +98,7 @@ test("an account with the admin role is flagged so the web app sends it to the a
     assert.equal(typeof config.adminUrl, "string");
 });
 
-test("the admin app needs the admin role from the sign-in token", async () => {
+await test("the admin app needs the admin role from the sign-in token", async () => {
     const browser = new Client();
     const refused = await browser.signIn(urls.admin, "rider@example.test", "Rider");
     assert.match(refused.text, /doesn&#39;t have the admin role|doesn't have the admin role/);
@@ -110,7 +107,7 @@ test("the admin app needs the admin role from the sign-in token", async () => {
     assert.match(page.text, /Platform overview/);
 });
 
-test("/me shows what the verified token says: provider, roles and expiry (so the app can show who may do what)", async () => {
+await test("/me shows what the verified token says: provider, roles and expiry (so the app can show who may do what)", async () => {
     const rider = new App(urls.api, "/api/v1");
     const asRider = await rider.signIn("rider@example.test");
     assert.equal(asRider.auth.provider, "mock");
@@ -130,7 +127,7 @@ test("/me shows what the verified token says: provider, roles and expiry (so the
     assert.equal(refused.body.error.code, "FORBIDDEN");
 });
 
-test("booking is idempotent: retrying with the same key returns the same ride", async () => {
+await test("booking is idempotent: retrying with the same key returns the same ride", async () => {
     const rider = await onboard(urls.api, "rider", stamp("v1-idem"), V1);
     const body = { pickup: GHATKOPAR, drop: POWAI, vehicleType: "car" };
     const key = { "idempotency-key": `book-${Date.now()}` };
@@ -152,7 +149,7 @@ test("booking is idempotent: retrying with the same key returns the same ride", 
     await rider.ok("POST", `/rides/${first.body.ride.id}/cancel`, {});
 });
 
-test("card payment: checkout page, signed webhook, then paid", async () => {
+await test("card payment: checkout page, signed webhook, then paid", async () => {
     const rider = await onboard(urls.api, "rider", stamp("v1-card"), V1);
     const driver = await readyDriver();
     const ride = await completedRide(rider, driver, "card");
@@ -187,7 +184,7 @@ test("card payment: checkout page, signed webhook, then paid", async () => {
     assert.equal(received.items[0].status, "succeeded");
 });
 
-test("declined payments can be retried; forged webhooks are rejected", async () => {
+await test("declined payments can be retried; forged webhooks are rejected", async () => {
     const rider = await onboard(urls.api, "rider", stamp("v1-decline"), V1);
     const driver = await readyDriver();
     const ride = await completedRide(rider, driver, "upi");
@@ -219,7 +216,7 @@ test("declined payments can be retried; forged webhooks are rejected", async () 
     assert.equal((await rider.ok("GET", `/rides/${ride.id}/payment`)).payment.status, "succeeded");
 });
 
-test("histories: rides taken, trips made with earnings, paginated", async () => {
+await test("histories: rides taken, trips made with earnings, paginated", async () => {
     const rider = await onboard(urls.api, "rider", stamp("v1-hist"), V1);
     const driver = await readyDriver();
     const rideIds: number[] = [];
@@ -247,7 +244,7 @@ test("histories: rides taken, trips made with earnings, paginated", async () => 
     assert.equal((await rider.call("GET", "/me/trips")).status, 403, "riders have no trips");
 });
 
-test("activity: a full ride is recorded on both timelines, with IP and user agent", async () => {
+await test("activity: a full ride is recorded on both timelines, with IP and user agent", async () => {
     const rider = await onboard(urls.api, "rider", stamp("v1-activity"), V1);
     const driver = await readyDriver();
     const ride = await completedRide(rider, driver);
@@ -261,20 +258,20 @@ test("activity: a full ride is recorded on both timelines, with IP and user agen
         driverTypes.includes("driver.approved") && driverTypes.includes("driver.went_online") && driverTypes.includes("ride.completed")
     );
 
-    const row = db
-        .get()
-        .prepare("SELECT ip, user_agent FROM activity_events WHERE entity_id = ? AND type = 'ride.requested'")
-        .get(ride.id) as Json;
+    const row = (await db.one<{ ip: string | null; user_agent: string | null }>(
+        "SELECT ip, user_agent FROM activity_events WHERE entity_id = ? AND type = 'ride.requested'",
+        ride.id
+    ))!;
     assert.ok(row.ip, "ip recorded");
     assert.ok(row.user_agent, "user agent recorded");
 });
 
-test("admin: user page shows rides, trips, payments and activity; payments can be refunded", async () => {
+await test("admin: user page shows rides, trips, payments and activity; payments can be refunded", async () => {
     const riderEmail = stamp("v1-admin-rider");
     const rider = await onboard(urls.api, "rider", riderEmail, V1);
     const driver = await readyDriver();
     const ride = await completedRide(rider, driver);
-    const riderId = users.getByEmail(riderEmail)!.id;
+    const riderId = (await users.getByEmail(riderEmail))!.id;
     const driverId = (await driver.ok("GET", "/me")).user.id;
 
     const admin = new Client();
@@ -302,7 +299,7 @@ test("admin: user page shows rides, trips, payments and activity; payments can b
     assert.ok(timeline.includes("payment.refunded"));
 });
 
-test("OpenAPI document lists every v1 route, and /docs serves it", async () => {
+await test("OpenAPI document lists every v1 route, and /docs serves it", async () => {
     const doc = (await (await fetch(`${urls.api}/api/v1/openapi.json`)).json()) as Json;
     assert.equal(doc.openapi, "3.1.0");
     const paths = Object.keys(doc.paths);
@@ -331,7 +328,7 @@ test("OpenAPI document lists every v1 route, and /docs serves it", async () => {
     assert.match(await docs.text(), /swagger/i);
 });
 
-test("round 7 over HTTP: pricing in config, nearby cabs, chat, OTP on arrival, share link, rating, receipt, saved places", async () => {
+await test("round 7 over HTTP: pricing in config, nearby cabs, chat, OTP on arrival, share link, rating, receipt, saved places", async () => {
     const config = (await (await fetch(`${urls.api}/api/v1/config`)).json()) as Json;
     assert.deepEqual(
         config.pricing.segments.map((s: Json) => [s.id, s.multiplier]),
@@ -400,3 +397,5 @@ test("round 7 over HTTP: pricing in config, nearby cabs, chat, OTP on arrival, s
     assert.equal(typeof stats.hoursOnlineToday, "number");
     assert.equal(stats.rating.count >= 1, true);
 });
+
+await test("stop the servers", () => stopServers());

@@ -88,15 +88,15 @@ let recording = false;
 export function startRecording(): void {
     if (recording) return;
     recording = true;
-    bus.onAny((payload, name) => {
+    bus.onAny(async (payload, name) => {
         const context = currentContext();
         for (const entry of entriesFor(name, payload)) {
-            repo.insert({ ...entry, ip: context?.ip ?? null, userAgent: context?.userAgent ?? null });
+            await repo.insert({ ...entry, ip: context?.ip ?? null, userAgent: context?.userAgent ?? null });
         }
     });
 }
 
-export function listFor(userId: number, page: PageQuery = {}): Page<ActivityRow> {
+export function listFor(userId: number, page: PageQuery = {}): Promise<Page<ActivityRow>> {
     return repo.listFor(userId, page);
 }
 

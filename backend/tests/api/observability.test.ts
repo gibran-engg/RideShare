@@ -9,11 +9,7 @@ import { Client } from "../helpers/client.ts";
 
 /** What an operator can see about the running system: readiness, request metrics and the admin health card. */
 
-let urls: Awaited<ReturnType<typeof startServers>>;
-test.before(async () => {
-    urls = await startServers();
-});
-test.after(() => stopServers());
+const urls = await startServers();
 
 const ready = () =>
     fetch(`${urls.api}/api/v1/health/ready`).then(async (res) => ({
@@ -21,7 +17,7 @@ const ready = () =>
         body: (await res.json()) as Record<string, string>
     }));
 
-test("percentiles: p50 is the middle, p95 the slow tail", () => {
+await test("percentiles: p50 is the middle, p95 the slow tail", () => {
     const samples = Array.from({ length: 100 }, (_, i) => i + 1);
     assert.equal(metrics.percentile(samples, 0.5), 50);
     assert.equal(metrics.percentile(samples, 0.95), 95);
@@ -29,30 +25,31 @@ test("percentiles: p50 is the middle, p95 the slow tail", () => {
     assert.equal(metrics.percentile([7], 0.95), 7);
 });
 
-test("readiness is ready while the sweeper reports, and 503 once its heartbeat goes stale", async () => {
-    status.publish();
+await test("readiness is ready while the sweeper reports, and 503 once its heartbeat goes stale", async () => {
+    await status.publish();
     assert.deepEqual(await ready(), { status: 200, body: { status: "ready", database: "ok", sweeper: "ok" } });
 
     // The heartbeat stops (the sweeper died or the event loop is wedged).
     const longAgo = Date.now() - status.staleAfterMs() - 1000;
-    db.get().prepare("UPDATE system_status SET value = json_set(value, '$.publishedAt', ?) WHERE key = 'api'").run(longAgo);
+    const heartbeat = JSON.parse((await db.one<{ value: string }>("SELECT value FROM system_status WHERE key = 'api'"))!.value);
+    await db.run("UPDATE system_status SET value = ? WHERE key = 'api'", JSON.stringify({ ...heartbeat, publishedAt: longAgo }));
     assert.deepEqual(await ready(), { status: 503, body: { status: "not_ready", database: "ok", sweeper: "stale" } });
 
     // /health still says the process is alive: liveness and readiness are different questions.
     assert.equal((await fetch(`${urls.api}/api/v1/health`)).status, 200);
 
-    status.publish();
+    await status.publish();
     assert.equal((await ready()).status, 200);
 });
 
-test("with no heartbeat ever, the API is not ready", () => {
-    db.get().prepare("DELETE FROM system_status WHERE key = 'api'").run();
-    assert.deepEqual(status.readiness(), { ready: false, database: "ok", sweeper: "unknown" });
-    status.publish();
-    assert.equal(status.readiness().ready, true);
+await test("with no heartbeat ever, the API is not ready", async () => {
+    await db.run("DELETE FROM system_status WHERE key = 'api'");
+    assert.deepEqual(await status.readiness(), { ready: false, database: "ok", sweeper: "unknown" });
+    await status.publish();
+    assert.equal((await status.readiness()).ready, true);
 });
 
-test("requests are counted by route pattern with their status and latency", async () => {
+await test("requests are counted by route pattern with their status and latency", async () => {
     const before = metrics.snapshot();
     const anonymous = new App(urls.api, "/api/v1");
     await anonymous.call("GET", "/config");
@@ -66,8 +63,8 @@ test("requests are counted by route pattern with their status and latency", asyn
     assert.equal(after.serverErrors, before.serverErrors);
     assert.ok(after.p95Ms >= after.p50Ms);
 
-    status.publish();
-    const published = status.read()!;
+    await status.publish();
+    const published = (await status.read())!;
     assert.equal(published.metrics.requests, after.requests);
     assert.ok(published.pid > 0);
     const routes = metrics.snapshot(1000).slowestRoutes.map((r) => r.route);
@@ -79,8 +76,8 @@ test("requests are counted by route pattern with their status and latency", asyn
     );
 });
 
-test("the admin dashboard shows the System health card", async () => {
-    status.publish({ driversOffline: 2, ridesReleased: 1, requestsExpired: 3 });
+await test("the admin dashboard shows the System health card", async () => {
+    await status.publish({ driversOffline: 2, ridesReleased: 1, requestsExpired: 3 });
     const admin = new Client();
     const page = await admin.signIn(urls.admin, "admin@example.test", "Admin");
     assert.match(page.text, /System health/);
@@ -91,3 +88,5 @@ test("the admin dashboard shows the System health card", async () => {
     assert.match(page.text, /class="badge badge-info">admin</);
     assert.match(page.text, /via dev sign-in/);
 });
+
+await test("stop the servers", () => stopServers());

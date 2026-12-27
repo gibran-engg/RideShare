@@ -25,7 +25,7 @@ dist-ssr
 *.sln
 *.sw?
 
-# SQLite database and uploaded driver documents
+# Local database (PGlite) and uploaded driver documents
 data/
 
 # Local test credentials

@@ -51,7 +51,7 @@ export interface DomainEvents {
 }
 
 export type DomainEventName = keyof DomainEvents;
-type Listener<K extends DomainEventName> = (payload: DomainEvents[K], name: K) => void;
+type Listener<K extends DomainEventName> = (payload: DomainEvents[K], name: K) => void | Promise<void>;
 
 class EventBus {
     private emitter = new EventEmitter();
@@ -67,26 +67,38 @@ class EventBus {
     }
 
     /** Subscribe to every event. */
-    onAny(listener: <K extends DomainEventName>(payload: DomainEvents[K], name: K) => void): () => void {
+    onAny(listener: <K extends DomainEventName>(payload: DomainEvents[K], name: K) => void | Promise<void>): () => void {
         const wrapped = (name: DomainEventName, payload: unknown) => listener(payload as never, name);
         this.emitter.on("*", wrapped);
         return () => this.emitter.off("*", wrapped);
     }
 
-    /** A failing subscriber is logged, never breaks the request that emitted the event. */
-    emit<K extends DomainEventName>(name: K, payload: DomainEvents[K]): void {
+    /**
+     * A failing subscriber is logged, never breaks the request that emitted the event. Resolves once every
+     * subscriber has finished (those that write to the database are async), so callers `await` it: the activity
+     * log is then complete before the request answers.
+     */
+    async emit<K extends DomainEventName>(name: K, payload: DomainEvents[K]): Promise<void> {
+        const running: Promise<unknown>[] = [];
         for (const [channel, args] of [
             [name, [payload]],
             ["*", [name, payload]]
         ] as const) {
             for (const listener of this.emitter.listeners(channel)) {
                 try {
-                    (listener as (...a: unknown[]) => void)(...args);
+                    running.push(
+                        Promise.resolve((listener as (...a: unknown[]) => unknown)(...args)).catch((err) => this.failed(name, err))
+                    );
                 } catch (err) {
-                    console.error(`Event subscriber for ${name} failed:`, (err as Error).message);
+                    this.failed(name, err);
                 }
             }
         }
+        await Promise.all(running);
+    }
+
+    private failed(name: string, err: unknown): void {
+        console.error(`Event subscriber for ${name} failed:`, (err as Error).message);
     }
 }
 

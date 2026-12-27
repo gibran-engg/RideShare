@@ -32,17 +32,18 @@ export async function createApp(): Promise<Express> {
     if (!config.singleHost) {
         throw new Error("Set PUBLIC_URL (for example https://rideshare.example.com) to run everything behind one address.");
     }
-    db.open();
+    // Connects and migrates now, so a wrong DATABASE_URL stops the server here, not on the first request.
+    await db.ready();
     if (config.demoMode) {
         // The test sign-in lets anyone be anyone, admin included. Never run it on a database with real people in it.
         // (With real Auth0 sign-in there is no such door, so people who signed up are expected.)
-        const real = db.get().prepare("SELECT COUNT(*) AS n FROM users WHERE email NOT LIKE '%@example.test'").get() as { n: number };
+        const real = (await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE email NOT LIKE '%@example.test'"))!;
         if (config.oauth.mock.enabled && real.n > 0) {
             throw new Error(
-                `DEMO_MODE=true, but the database has ${real.n} account(s) that aren't @example.test. The demo sign-in would let anyone into them. Point DATABASE_PATH at an empty file, or turn DEMO_MODE off.`
+                `DEMO_MODE=true, but the database has ${real.n} account(s) that aren't @example.test. The demo sign-in would let anyone into them. Point DATABASE_URL at an empty database (or unset it to use the local demo database), or turn DEMO_MODE off.`
             );
         }
-        seed({ quiet: true });
+        await seed({ quiet: true });
     }
 
     const app = express();

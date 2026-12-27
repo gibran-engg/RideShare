@@ -1,6 +1,12 @@
 /**
- * Sign-in with Auth0 (or the dev sign-in that imitates it): OAuth 2.0 Authorization Code + PKCE.
+ * Sign-in with Supabase Auth (our own screens: Google, or email + password with an emailed code), or with Auth0 /
+ * the dev sign-in that imitates it (OAuth 2.0 Authorization Code + PKCE through their hosted page).
  *
+ * Supabase: the supabase-js client keeps the session in this tab's sessionStorage and refreshes it by itself;
+ * the access token it holds is the JWT every API call carries. Codes are typed in, never followed from an email
+ * link, so confirming an address works from any browser or device.
+ *
+ * Auth0 / dev sign-in:
  * The browser goes to Auth0's login page (Google, or email + password), comes back to /auth with a
  * code, and swaps it (with the PKCE verifier only this tab knows) for a JWT access token that every
  * API call carries. Tokens live in sessionStorage, so each tab has its own sign-in: a rider in one
@@ -15,6 +21,8 @@ const SCOPES = 'openid profile email offline_access'
 const EXPIRY_MARGIN_MS = 60 * 1000
 
 export const redirectUri = () => `${window.location.origin}/auth`
+
+const SUPABASE_KEY = 'rideshare.supabase'
 
 let configRequest = null
 /** Public settings from the API: which Auth0 tenant, application and API audience to use, plus pricing etc. */
@@ -50,6 +58,84 @@ function discover(issuer) {
     )
   }
   return discoveries.get(key)
+}
+
+let supabaseClient = null
+/** The Supabase client for this tab, created on first use (the library is only downloaded when Supabase is in use). */
+function supabase() {
+  supabaseClient ??= (async () => {
+    const { auth } = await loadConfig()
+    const { createClient } = await import('@supabase/supabase-js')
+    // For Supabase the "issuer" is <project url>/auth/v1 and the "client id" is the project's publishable (public) key.
+    return createClient(auth.issuer.replace(/\/auth\/v1\/?$/, ''), auth.clientId, {
+      auth: {
+        flowType: 'pkce',
+        storage: window.sessionStorage,
+        storageKey: SUPABASE_KEY,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    })
+  })().catch((err) => {
+    supabaseClient = null
+    throw err
+  })
+  return supabaseClient
+}
+
+/** A plain-language error for what Supabase said, keeping its code so screens can react (e.g. email_not_confirmed). */
+function friendly(error) {
+  const text = (error?.message || '').toLowerCase()
+  let message = error?.message || 'Something went wrong. Please try again.'
+  if (error?.code === 'invalid_credentials' || text.includes('invalid login')) message = "That email and password don't match."
+  else if (error?.code === 'email_not_confirmed') message = 'Confirm your email first: we can send you a new code.'
+  else if (error?.code === 'otp_expired' || text.includes('expired') || text.includes('invalid') ) message = 'That code is wrong or has expired. Ask for a new one.'
+  else if (error?.code === 'over_email_send_rate_limit' || error?.status === 429) message = 'Too many tries. Please wait a minute and try again.'
+  else if (error?.code === 'weak_password') message = 'Choose a stronger password: at least 8 characters.'
+  const result = new Error(message)
+  result.code = error?.code
+  return result
+}
+
+async function sb(call) {
+  const client = await supabase()
+  const { data, error } = await call(client.auth)
+  if (error) throw friendly(error)
+  return data
+}
+
+/** Log in with an email and password. */
+export const emailSignIn = (email, password) => sb((a) => a.signInWithPassword({ email, password }))
+
+/** Create an account. Resolves 'code-sent' (a 6-digit code was emailed) or 'signed-in' (email confirmation is off). */
+export async function emailSignUp({ email, password, name }) {
+  const data = await sb((a) => a.signUp({ email, password, options: { data: { full_name: name } } }))
+  return data.session ? 'signed-in' : 'code-sent'
+}
+
+/** Confirm a new account with the code from the email; this also signs the person in. */
+export const confirmEmailCode = (email, code) => sb((a) => a.verifyOtp({ email, token: code, type: 'signup' }))
+
+export const resendEmailCode = (email) => sb((a) => a.resend({ type: 'signup', email }))
+
+/** Go to Google; Google sends the browser back to /auth, where finishSignIn completes it. */
+export const googleSignIn = () => sb((a) => a.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectUri() } }))
+
+export const sendResetCode = (email) => sb((a) => a.resetPasswordForEmail(email))
+
+/** Prove the address with the emailed code, then set the new password (this signs the person in). */
+export async function resetPasswordWithCode(email, code, password) {
+  await sb((a) => a.verifyOtp({ email, token: code, type: 'recovery' }))
+  await sb((a) => a.updateUser({ password }))
+}
+
+async function finishSupabaseSignIn(search) {
+  const params = new URLSearchParams(search)
+  if (params.get('error')) throw new Error(params.get('error_description') || 'Sign-in was cancelled.')
+  const code = params.get('code')
+  if (!code) throw new Error('This sign-in link is no longer valid. Please sign in again.')
+  await sb((a) => a.exchangeCodeForSession(code))
 }
 
 function base64url(bytes) {
@@ -119,12 +205,13 @@ function storedTokens() {
 }
 
 export function hasSession() {
-  return Boolean(storedTokens())
+  return Boolean(sessionStorage.getItem(SUPABASE_KEY)) || Boolean(storedTokens())
 }
 
 /** Forget this tab's tokens without contacting the sign-in service (they were already rejected). */
 export function forgetTokens() {
   sessionStorage.removeItem(TOKENS_KEY)
+  sessionStorage.removeItem(SUPABASE_KEY)
 }
 
 async function tokenRequest(tokenEndpoint, body) {
@@ -144,6 +231,8 @@ async function tokenRequest(tokenEndpoint, body) {
 
 /** Called on /auth: checks the state, then swaps the code for tokens. */
 export async function finishSignIn(search) {
+  const { auth: settings } = await loadConfig()
+  if (settings.provider === 'supabase') return finishSupabaseSignIn(search)
   const params = new URLSearchParams(search)
   const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null')
   sessionStorage.removeItem(PENDING_KEY)
@@ -167,6 +256,11 @@ export async function finishSignIn(search) {
 let refreshing = null
 /** A valid access token: the stored one, or a new one from the refresh token. null when signed out. */
 export async function accessToken() {
+  if (sessionStorage.getItem(SUPABASE_KEY)) {
+    // supabase-js hands back the stored token, or a refreshed one when it is about to expire.
+    const { data } = await (await supabase()).auth.getSession()
+    return data.session?.access_token ?? null
+  }
   const current = storedTokens()
   if (!current) return null
   if (current.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return current.accessToken
@@ -196,6 +290,14 @@ export async function accessToken() {
 
 /** Revokes the refresh token (best effort) and forgets this tab's tokens. */
 export async function signOut() {
+  if (sessionStorage.getItem(SUPABASE_KEY)) {
+    try {
+      await (await supabase()).auth.signOut()
+    } finally {
+      forgetTokens()
+    }
+    return
+  }
   const current = storedTokens()
   sessionStorage.removeItem(TOKENS_KEY)
   if (!current?.refreshToken) return

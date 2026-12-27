@@ -24,7 +24,7 @@ COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev
 COPY backend/ ./
 COPY --from=web /app/frontend/dist /app/frontend/dist
-# The SQLite database and uploads live in data/. Mount a volume here to keep them across restarts.
+# Uploads (and, without DATABASE_URL, the local PGlite database) live in data/. Mount a volume here to keep them across restarts.
 RUN mkdir -p data && chown -R node:node data
 USER node
 ENV PORT=3000

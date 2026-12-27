@@ -1,0 +1,37 @@
+name: Keep Supabase awake
+
+# A free Supabase project is paused after a week with little database activity, and everything signs in through it.
+# This calls the deployed API's /health twice a week. /health runs a real query against the database, so it counts as
+# activity. It also wakes a free Render service that has gone to sleep (the first answer can take a minute).
+#
+# Setup: repository Settings -> Secrets and variables -> Actions -> Variables -> New repository variable
+#   name KEEPALIVE_URL, value https://<your-service>.onrender.com   (no trailing slash, nothing else)
+# Until it is set this does nothing. GitHub also stops scheduled runs after 60 days without any commit to the
+# repository; push something, or press "Run workflow", to start them again.
+
+on:
+    schedule:
+        - cron: "17 6 * * 2,5"
+    workflow_dispatch:
+
+permissions: {}
+
+jobs:
+    ping:
+        name: Call /health
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Ping the API
+              env:
+                  KEEPALIVE_URL: ${{ vars.KEEPALIVE_URL }}
+              run: |
+                  if [ -z "$KEEPALIVE_URL" ]; then
+                      echo "::notice::KEEPALIVE_URL is not set, so there is nothing to ping yet."
+                      exit 0
+                  fi
+                  # --fail turns the API's 503 (database unavailable) into a failed run, so a broken database is noticed.
+                  curl --fail --silent --show-error --max-time 120 \
+                      --retry 4 --retry-delay 30 --retry-all-errors \
+                      "${KEEPALIVE_URL%/}/api/v1/health"
+                  echo

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { finishSignIn } from '../../api/auth'
+import * as auth from '../../api/auth'
 import { useSession } from '../../context/session'
 
 /** Auth0 (or the dev sign-in) sends the browser back here with a code to swap for tokens. */
@@ -14,10 +14,17 @@ export default function AuthCallback() {
     // The code works once; React may run effects twice in development.
     if (started.current) return
     started.current = true
-    finishSignIn(window.location.search)
+    const toNextStep = (me) => navigate(me.next === 'ready' ? '/home' : '/onboarding', { replace: true })
+    auth
+      .finishSignIn(window.location.search)
       .then(refreshMe)
-      .then((me) => navigate(me.next === 'ready' ? '/home' : '/onboarding', { replace: true }))
-      .catch((err) => setError(err.message))
+      .then(toNextStep)
+      .catch((err) => {
+        // A reload or the back button on this page replays a code that was already used. If the person is
+        // in fact signed in, carry on instead of telling them the link is no longer valid.
+        if (!auth.hasSession()) return setError(err.message)
+        refreshMe().then(toNextStep).catch(() => setError(err.message))
+      })
   }, [navigate, refreshMe])
 
   return (

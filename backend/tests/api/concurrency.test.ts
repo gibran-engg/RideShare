@@ -16,51 +16,34 @@ import type { Json, App } from "../helpers/app.ts";
  * never shows up when one person clicks around.
  */
 
-let urls: Awaited<ReturnType<typeof startServers>>;
-let slowRouter: http.Server;
 const realRouter = config.geo.osrmUrl;
-test.before(async () => {
-    urls = await startServers();
-    // A routing server that answers slowly (then errors, so the straight-line estimate is used). Real
-    // lookups take hundreds of milliseconds; that gap is where overlapping requests slip through.
-    slowRouter = http.createServer((req, res) => setTimeout(() => res.writeHead(500).end(), 250));
-    await new Promise<void>((resolve) => slowRouter.listen(0, "127.0.0.1", resolve));
-    config.geo.osrmUrl = `http://127.0.0.1:${(slowRouter.address() as { port: number }).port}`;
-});
-test.after(async () => {
-    config.geo.osrmUrl = realRouter;
-    slowRouter.closeAllConnections();
-    slowRouter.close();
-    await stopServers();
-});
+const urls = await startServers();
+// A routing server that answers slowly (then errors, so the straight-line estimate is used). Real
+// lookups take hundreds of milliseconds; that gap is where overlapping requests slip through.
+const slowRouter = http.createServer((req, res) => setTimeout(() => res.writeHead(500).end(), 250));
+await new Promise<void>((resolve) => slowRouter.listen(0, "127.0.0.1", resolve));
+config.geo.osrmUrl = `http://127.0.0.1:${(slowRouter.address() as { port: number }).port}`;
 
 const V1 = { prefix: "/api/v1" as const };
 
-function adminId(): number {
-    return users.findOrCreateFromIdentity({ provider: "test", subject: "admin", email: "admin@example.test", emailVerified: true }).user.id;
+async function adminId(): Promise<number> {
+    return (await users.findOrCreateFromIdentity({ provider: "test", subject: "admin", email: "admin@example.test", emailVerified: true }))
+        .user.id;
 }
 
 async function readyDriver(): Promise<App> {
     const email = stamp("race-driver");
     const driver = await onboard(urls.api, "driver", email, { vehicleType: "car", ...V1 });
-    drivers.review(users.getByEmail(email)!.id, adminId(), "approved");
+    await drivers.review((await users.getByEmail(email))!.id, await adminId(), "approved");
     await driver.ok("POST", "/driver/location", { lat: 19.09, lng: 72.91 });
     await driver.ok("POST", "/driver/online", { online: true });
     return driver;
 }
 
 const trip = { pickup: GHATKOPAR, drop: POWAI, vehicleType: "car" };
-const count = (sql: string, ...args: (string | number)[]): number =>
-    Number(
-        (
-            db
-                .get()
-                .prepare(sql)
-                .get(...args) as Record<string, number>
-        ).n
-    );
+const count = async (sql: string, ...args: (string | number)[]): Promise<number> => Number((await db.one<{ n: number }>(sql, ...args))!.n);
 
-test("five drivers accept the same ride at once: exactly one wins", async () => {
+await test("five drivers accept the same ride at once: exactly one wins", async () => {
     const rider = await onboard(urls.api, "rider", stamp("race-rider"), V1);
     const contenders = await Promise.all([1, 2, 3, 4, 5].map(() => readyDriver()));
     const { ride } = await rider.ok("POST", "/rides", trip);
@@ -77,7 +60,7 @@ test("five drivers accept the same ride at once: exactly one wins", async () => 
     await rider.ok("POST", `/rides/${ride.id}/cancel`, {});
 });
 
-test("a double tap on Book with one Idempotency-Key creates one ride and every tap gets it", async () => {
+await test("a double tap on Book with one Idempotency-Key creates one ride and every tap gets it", async () => {
     const email = stamp("race-idem");
     const rider = await onboard(urls.api, "rider", email, V1);
     const key = { "idempotency-key": `tap-${Date.now()}` };
@@ -91,11 +74,11 @@ test("a double tap on Book with one Idempotency-Key creates one ride and every t
     );
     const ids = new Set(taps.map((tap) => tap.body.ride.id));
     assert.equal(ids.size, 1, "every tap sees the same ride");
-    assert.equal(count("SELECT COUNT(*) AS n FROM rides WHERE rider_id = ?", users.getByEmail(email)!.id), 1);
+    assert.equal(await count("SELECT COUNT(*) AS n FROM rides WHERE rider_id = ?", (await users.getByEmail(email))!.id), 1);
     await rider.ok("POST", `/rides/${[...ids][0]}/cancel`, {});
 });
 
-test("booking at once without a key still creates only one ride (the active-ride guard)", async () => {
+await test("booking at once without a key still creates only one ride (the active-ride guard)", async () => {
     const rider = await onboard(urls.api, "rider", stamp("race-nokey"), V1);
 
     const taps = await Promise.all([1, 2, 3, 4].map(() => rider.call("POST", "/rides", trip)));
@@ -106,7 +89,7 @@ test("booking at once without a key still creates only one ride (the active-ride
     await rider.ok("POST", `/rides/${created[0]!.body.ride.id}/cancel`, {});
 });
 
-test("the same payment webhook delivered five times at once changes the payment once", async () => {
+await test("the same payment webhook delivered five times at once changes the payment once", async () => {
     const email = stamp("race-pay");
     const rider = await onboard(urls.api, "rider", email, V1);
     const driver = await readyDriver();
@@ -132,16 +115,19 @@ test("the same payment webhook delivered five times at once changes the payment 
         responses.map((res) => res.status),
         [200, 200, 200, 200, 200]
     );
-    assert.equal(count("SELECT COUNT(*) AS n FROM payments WHERE ride_id = ?", ride.id), 1, "one payment per ride");
+    assert.equal(await count("SELECT COUNT(*) AS n FROM payments WHERE ride_id = ?", ride.id), 1, "one payment per ride");
     assert.equal((await rider.ok("GET", `/rides/${ride.id}/payment`)).payment.status, "succeeded");
     // The activity timeline records the payment once, not once per delivery.
     assert.equal(
-        count("SELECT COUNT(*) AS n FROM activity_events WHERE user_id = ? AND type = 'payment.succeeded'", users.getByEmail(email)!.id),
+        await count(
+            "SELECT COUNT(*) AS n FROM activity_events WHERE user_id = ? AND type = 'payment.succeeded'",
+            (await users.getByEmail(email))!.id
+        ),
         1
     );
 });
 
-test("completing a trip twice at once opens one payment and one succeeds", async () => {
+await test("completing a trip twice at once opens one payment and one succeeds", async () => {
     const rider = await onboard(urls.api, "rider", stamp("race-done"), V1);
     const driver = await readyDriver();
     const { ride } = await rider.ok("POST", "/rides", trip);
@@ -153,10 +139,10 @@ test("completing a trip twice at once opens one payment and one succeeds", async
     const results = await Promise.all([1, 2, 3].map(() => driver.call("POST", `/rides/${ride.id}/complete`)));
 
     assert.equal(results.filter((res) => res.status === 200).length, 1, `statuses: ${results.map((res) => res.status)}`);
-    assert.equal(count("SELECT COUNT(*) AS n FROM payments WHERE ride_id = ?", ride.id), 1);
+    assert.equal(await count("SELECT COUNT(*) AS n FROM payments WHERE ride_id = ?", ride.id), 1);
 });
 
-test("wrong OTPs fired together never start the trip, and the right one still can", async () => {
+await test("wrong OTPs fired together never start the trip, and the right one still can", async () => {
     const rider = await onboard(urls.api, "rider", stamp("race-otp"), V1);
     const driver = await readyDriver();
     const { ride } = await rider.ok("POST", "/rides", trip);
@@ -177,4 +163,11 @@ test("wrong OTPs fired together never start the trip, and the right one still ca
     const after = (await rider.ok("GET", `/rides/${ride.id}`)).ride as Json;
     const started = await driver.call("POST", `/rides/${ride.id}/start`, { otp: after.otp });
     assert.equal(started.status, 200, JSON.stringify(started.body));
+});
+
+await test("stop the servers", async () => {
+    config.geo.osrmUrl = realRouter;
+    slowRouter.closeAllConnections();
+    slowRouter.close();
+    await stopServers();
 });

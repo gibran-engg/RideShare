@@ -29,7 +29,7 @@ add(
         response: z.object({ payment: Payment.nullable() }),
         errors: [404]
     },
-    ({ user, params }) => ({ payment: toPayment(payments.forRide(params.id, user.id)) })
+    async ({ user, params }) => ({ payment: toPayment(await payments.forRide(params.id, user.id)) })
 );
 
 add(
@@ -47,8 +47,8 @@ add(
         status: 201,
         errors: [403, 404, 409, 422]
     },
-    ({ user, params, body }, req) => {
-        const result = payments.checkout(params.id, user.id, {
+    async ({ user, params, body }, req) => {
+        const result = await payments.checkout(params.id, user.id, {
             method: body.method,
             returnUrl: body.returnUrl,
             baseUrl: requestOrigin(req)
@@ -66,7 +66,7 @@ add(
         query: PageQuery,
         response: page(Payment)
     },
-    ({ user, query }) => toPage(payments.forUser(user.id, user.role, query), (row) => toPayment(row)!)
+    async ({ user, query }) => toPage(await payments.forUser(user.id, user.role, query), (row) => toPayment(row)!)
 );
 
 export default router;
@@ -86,7 +86,7 @@ registry.registerPath({
 
 /** Raw-body webhook: mounted before the JSON parser so the signature is checked on the exact bytes. */
 export const webhookRouter = express.Router();
-webhookRouter.post("/payments/webhook", express.raw({ type: "*/*", limit: "20kb" }), (req, res) => {
+webhookRouter.post("/payments/webhook", express.raw({ type: "*/*", limit: "20kb" }), async (req, res) => {
     const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
-    res.json({ payment: toPayment(payments.handleWebhook(raw, req.get("x-rideshare-signature"))) });
+    res.json({ payment: toPayment(await payments.handleWebhook(raw, req.get("x-rideshare-signature"))) });
 });

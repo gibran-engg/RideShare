@@ -33,3 +33,20 @@ test("a rider can sign in and sees where-to", async ({ browser }) => {
     await expect(page.getByRole("heading", { name: /where to/i })).toBeVisible();
     await context.close();
 });
+
+test("reloading a used sign-in address while signed in carries on instead of saying the link is invalid", async ({ browser }) => {
+    const { context, page } = await newPerson(browser);
+    await signInAs(page, "rider@example.test");
+    await expect(page.getByRole("heading", { name: /where to/i })).toBeVisible();
+
+    // What a reload or the back button on /auth does: replay a code that was already spent.
+    await page.goto("/auth?code=already-used&state=gone");
+    await expect(page.getByRole("heading", { name: /where to/i })).toBeVisible();
+    await expect(page.getByText(/no longer valid/i)).toHaveCount(0);
+
+    // Without a session the same address still explains itself.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto("/auth?code=already-used&state=gone");
+    await expect(page.getByText(/no longer valid/i)).toBeVisible();
+    await context.close();
+});

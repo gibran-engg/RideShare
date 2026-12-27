@@ -8,7 +8,7 @@ import type { RideRow } from "../../../shared/types.ts";
 import * as security from "../../../shared/security.ts";
 import { requireReady } from "../../core/auth.ts";
 import { createModule } from "../../core/route.ts";
-import { IdParams, PageQuery, PaymentMethod, VehicleType, page, toPage } from "../../core/schemas.ts";
+import { IdParams, PageQuery, PaymentMethod, VehicleType, page, toPageAsync } from "../../core/schemas.ts";
 import { Earnings } from "../drivers/schemas.ts";
 import { Estimate, Ride, RideEnvelope, TripBody, toRide } from "./schemas.ts";
 
@@ -61,16 +61,19 @@ add(
             paymentMethod: body.paymentMethod,
             quoteId: body.quoteId
         });
-        return { ride: toRide(ride, user.id) };
+        return { ride: await toRide(ride, user.id) };
     }
 );
 
 // ---- Rider and driver ----
 
-add({ method: "get", path: "/rides/active", summary: "The user's current ride, if any", tags, response: RideEnvelope }, ({ user }) => {
-    const ride = user.role === "driver" ? rides.activeForDriver(user.id) : rides.activeForRider(user.id);
-    return { ride: toRide(ride, user.id) };
-});
+add(
+    { method: "get", path: "/rides/active", summary: "The user's current ride, if any", tags, response: RideEnvelope },
+    async ({ user }) => {
+        const ride = await (user.role === "driver" ? rides.activeForDriver(user.id) : rides.activeForRider(user.id));
+        return { ride: await toRide(ride, user.id) };
+    }
+);
 
 add(
     {
@@ -80,7 +83,9 @@ add(
         tags,
         response: z.object({ rides: z.array(Ride) })
     },
-    ({ user }) => ({ rides: rides.historyFor(user.id, user.role, { limit: 100 }).items.map((ride) => toRide(ride, user.id)) })
+    async ({ user }) => ({
+        rides: await Promise.all((await rides.historyFor(user.id, user.role, { limit: 100 })).items.map((ride) => toRide(ride, user.id)))
+    })
 );
 
 add(
@@ -93,7 +98,7 @@ add(
         response: RideEnvelope,
         errors: [404]
     },
-    ({ user, params }) => ({ ride: toRide(rides.getForParticipant(params.id, user.id), user.id) })
+    async ({ user, params }) => ({ ride: await toRide(await rides.getForParticipant(params.id, user.id), user.id) })
 );
 
 add(
@@ -107,17 +112,22 @@ add(
         response: RideEnvelope,
         errors: [404, 409]
     },
-    ({ user, params, body }) => {
+    async ({ user, params, body }) => {
         const by = user.role === "driver" ? "driver" : "rider";
-        const ride = rides.cancel(params.id, { by, userId: user.id, reason: body.reason || null });
+        const ride = await rides.cancel(params.id, { by, userId: user.id, reason: body.reason || null });
         // A driver releasing a ride is no longer part of it.
-        return { ride: by === "driver" ? null : toRide(ride, user.id) };
+        return { ride: by === "driver" ? null : await toRide(ride, user.id) };
     }
 );
 
 // ---- Driver trip steps ----
 
-function driverStep(path: string, summary: string, action: (rideId: number, driverId: number, otp?: string) => RideRow, withOtp = false) {
+function driverStep(
+    path: string,
+    summary: string,
+    action: (rideId: number, driverId: number, otp?: string) => Promise<RideRow>,
+    withOtp = false
+) {
     add(
         {
             method: "post",
@@ -130,7 +140,9 @@ function driverStep(path: string, summary: string, action: (rideId: number, driv
             response: RideEnvelope,
             errors: [403, 404, 409]
         },
-        ({ user, params, body }) => ({ ride: toRide(action(params.id, user.id, (body as { otp?: string } | undefined)?.otp), user.id) })
+        async ({ user, params, body }) => ({
+            ride: await toRide(await action(params.id, user.id, (body as { otp?: string } | undefined)?.otp), user.id)
+        })
     );
 }
 
@@ -152,7 +164,7 @@ add(
         response: RideEnvelope,
         errors: [404, 409]
     },
-    ({ user, params }) => ({ ride: toRide(rides.refreshOtp(params.id, user.id), user.id) })
+    async ({ user, params }) => ({ ride: await toRide(await rides.refreshOtp(params.id, user.id), user.id) })
 );
 
 const Message = z.object({ id: z.number(), mine: z.boolean(), body: z.string(), sentAt: z.string() });
@@ -174,7 +186,7 @@ add(
         response: z.object({ messages: z.array(Message) }),
         errors: [404]
     },
-    ({ user, params, query }) => ({ messages: chat.list(params.id, user.id, query.after ?? 0).map(toMessage(user.id)) })
+    async ({ user, params, query }) => ({ messages: (await chat.list(params.id, user.id, query.after ?? 0)).map(toMessage(user.id)) })
 );
 
 add(
@@ -192,7 +204,7 @@ add(
         status: 201,
         errors: [404, 409]
     },
-    ({ user, params, body }) => ({ message: toMessage(user.id)(chat.send(params.id, user.id, body.text)) })
+    async ({ user, params, body }) => ({ message: toMessage(user.id)(await chat.send(params.id, user.id, body.text)) })
 );
 
 add(
@@ -210,9 +222,9 @@ add(
         response: RideEnvelope,
         errors: [404, 409]
     },
-    ({ user, params, body }) => {
-        ratings.rate(params.id, user.id, body);
-        return { ride: toRide(rides.getForParticipant(params.id, user.id), user.id) };
+    async ({ user, params, body }) => {
+        await ratings.rate(params.id, user.id, body);
+        return { ride: await toRide(await rides.getForParticipant(params.id, user.id), user.id) };
     }
 );
 
@@ -226,7 +238,7 @@ add(
         response: RideEnvelope,
         errors: [404, 409]
     },
-    ({ user, params }) => ({ ride: toRide(rides.sos(params.id, user.id), user.id) })
+    async ({ user, params }) => ({ ride: await toRide(await rides.sos(params.id, user.id), user.id) })
 );
 
 add(
@@ -240,7 +252,7 @@ add(
         response: z.object({ url: z.string() }),
         errors: [404, 409]
     },
-    ({ user, params }) => ({ url: rides.shareLink(params.id, user.id) })
+    async ({ user, params }) => ({ url: await rides.shareLink(params.id, user.id) })
 );
 
 add(
@@ -254,7 +266,7 @@ add(
         params: z.object({ token: z.string().min(10).max(64) }),
         errors: [404]
     },
-    ({ params }) => ({ ride: rides.sharedRide(params.token) })
+    async ({ params }) => ({ ride: await rides.sharedRide(params.token) })
 );
 
 add(
@@ -266,12 +278,12 @@ add(
         params: IdParams,
         errors: [404, 409]
     },
-    ({ user, params }) => {
-        const row = rides.getForParticipant(params.id, user.id);
+    async ({ user, params }) => {
+        const row = await rides.getForParticipant(params.id, user.id);
         if (row.status !== "completed" && !(row.status === "cancelled" && row.cancellation_fee > 0)) {
             throw new AppError("RIDE_STATE_CONFLICT", "A receipt is available once the ride has ended.");
         }
-        const ride = toRide(row, user.id)!;
+        const ride = (await toRide(row, user.id))!;
         return {
             receipt: {
                 number: `RS-${String(row.id).padStart(6, "0")}`,
@@ -308,7 +320,7 @@ add(
         query: PageQuery,
         response: page(Ride)
     },
-    ({ user, query }) => toPage(rides.historyFor(user.id, "rider", query), (ride) => toRide(ride, user.id)!)
+    async ({ user, query }) => toPageAsync(await rides.historyFor(user.id, "rider", query), async (ride) => (await toRide(ride, user.id))!)
 );
 
 add(
@@ -321,11 +333,11 @@ add(
         response: page(Ride).extend({ earnings: Earnings }),
         errors: [403]
     },
-    ({ user, query }) => {
+    async ({ user, query }) => {
         if (user.role !== "driver") throw new AppError("FORBIDDEN", "Only drivers have trips.");
         return {
-            ...toPage(rides.historyFor(user.id, "driver", query), (ride) => toRide(ride, user.id)!),
-            earnings: rides.earnings(user.id)
+            ...(await toPageAsync(await rides.historyFor(user.id, "driver", query), async (ride) => (await toRide(ride, user.id))!)),
+            earnings: await rides.earnings(user.id)
         };
     }
 );

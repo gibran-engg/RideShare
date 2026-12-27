@@ -10,6 +10,7 @@ import RiderHome from './pages/rider/RiderHome'
 import SavedPlaces from './pages/rider/SavedPlaces'
 import Track from './pages/trips/Track'
 import Welcome from './pages/auth/Welcome'
+import Privacy from './pages/Privacy'
 
 function Loading() {
   return <div className="flex h-full flex-col items-center justify-center gap-3">
@@ -60,6 +61,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Start />} />
         <Route path="/auth" element={<AuthCallback />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route path="/track/:token" element={<Track />} />
         <Route
           path="/onboarding"

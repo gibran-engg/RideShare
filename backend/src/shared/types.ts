@@ -1,4 +1,4 @@
-/** Database row shapes (snake_case, as SQLite returns them). The API maps them to JSON in serializers. */
+/** Database row shapes (snake_case, as the database returns them). The API maps them to JSON in serializers. */
 
 export type Role = "rider" | "driver";
 export type UserStatus = "active" | "suspended";

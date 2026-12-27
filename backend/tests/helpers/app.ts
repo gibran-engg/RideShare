@@ -122,8 +122,8 @@ export class App {
     }
 }
 
-export function latestCode(email: string): string {
-    return sms.latestForUser(users.getByEmail(email)!.id, 1)[0]!.message.slice(0, 6);
+export async function latestCode(email: string): Promise<string> {
+    return (await sms.latestForUser((await users.getByEmail(email))!.id, 1))[0]!.message.slice(0, 6);
 }
 
 /** Sign in and finish onboarding through the API. Drivers end up pending approval. */
@@ -141,7 +141,7 @@ export async function onboard(
     assert.equal(me.next, "verify");
     assert.match(me.devSms, /verification code/);
 
-    me = await app.ok("POST", "/onboarding/verify", { code: latestCode(email) });
+    me = await app.ok("POST", "/onboarding/verify", { code: await latestCode(email) });
     if (role === "rider") {
         assert.equal(me.next, "ready");
         return app;

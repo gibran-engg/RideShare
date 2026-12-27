@@ -55,9 +55,9 @@ add(
             )
         })
     },
-    ({ query }) => ({
+    async ({ query }) => ({
         // No names or plates here: anyone signed in can see roughly where cabs are, not who they are.
-        drivers: drivers.onlineNear(query, Math.min(5, MATCH_RADIUS_KM)).map((driver, index) => ({
+        drivers: (await drivers.onlineNear(query, Math.min(5, MATCH_RADIUS_KM))).map((driver, index) => ({
             id: index + 1,
             vehicleType: driver.vehicle_type,
             lat: Math.round(driver.lat! * 2000) / 2000,

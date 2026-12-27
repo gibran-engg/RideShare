@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { pgFromTemplate, queryFolder } from "../helpers/pg.ts";
 
 /**
  * Production safety nets, checked against real server processes (configuration is read once at start-up):
@@ -31,9 +32,15 @@ function serverEnv(dir: string, extra: Record<string, string>): NodeJS.ProcessEn
         PORT: String(PORT),
         SESSION_SECRET: "test-secret",
         PAYMENT_WEBHOOK_SECRET: "test-webhook-secret",
-        DATABASE_PATH: path.join(dir, "h.db"),
+        DATABASE_URL: "",
+        DATABASE_PATH: pgFromTemplate(path.join(dir, "pg")),
         UPLOAD_DIR: path.join(dir, "uploads"),
         WEB_DIST: path.join(dir, "dist"),
+        AUTH_PROVIDER: "",
+        SUPABASE_URL: "",
+        SUPABASE_PUBLISHABLE_KEY: "",
+        DOCUMENT_STORAGE: "",
+        SUPABASE_SECRET_KEY: "",
         API_PORT: "",
         ADMIN_APP_URL: "",
         MOCK_OAUTH_URL: "",
@@ -71,7 +78,7 @@ test("a real deployment accepts cash only and has no test checkout page", async 
     child.stderr!.on("data", (chunk) => (output += chunk));
     try {
         let up = false;
-        for (let attempt = 0; attempt < 100 && !up; attempt++) {
+        for (let attempt = 0; attempt < 600 && !up; attempt++) {
             if (child.exitCode !== null) throw new Error(`Server exited early:\n${output}`);
             up = await fetch(`${ORIGIN}/api/v1/health`).then(
                 (res) => res.ok,
@@ -95,16 +102,7 @@ test("the demo refuses to start on a database that has real accounts", () => {
     const dir = tempDir();
     const env = serverEnv(dir, { DEMO_MODE: "true" });
     // A real person's account, created the way the app would.
-    const insert = spawnSync(
-        process.execPath,
-        [
-            "--input-type=module",
-            "-e",
-            `const db = await import("./src/db/index.ts"); db.open(); db.get().prepare("INSERT INTO users (email, name) VALUES ('someone@gmail.com', 'Someone')").run();`
-        ],
-        { cwd: ROOT, env, encoding: "utf8" }
-    );
-    assert.equal(insert.status, 0, insert.stderr);
+    queryFolder(path.join(dir, "pg"), "INSERT INTO users (email, name) VALUES ('someone@gmail.com', 'Someone')");
 
     const start = spawnSync(process.execPath, ["src/server.ts"], { cwd: ROOT, env, encoding: "utf8", timeout: 20_000 });
     assert.notEqual(start.status, 0);

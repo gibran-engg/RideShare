@@ -107,7 +107,13 @@ const demoChecks: [string, Check][] = [
 
 export async function smoke(origin: string): Promise<SmokeResult[]> {
     origin = origin.replace(/\/+$/, "");
-    const config = await json(origin, "/api/v1/config").catch(() => null);
+    // A host that is still waking up (Render's free plan) can drop the first request: retry before deciding whether
+    // this is a demo, so a hiccup never silently skips the demo sign-in check.
+    let config: Awaited<ReturnType<typeof json>> | null = null;
+    for (let attempt = 0; attempt < 4 && !config?.body; attempt++) {
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
+        config = await json(origin, "/api/v1/config").catch(() => null);
+    }
     const all = config?.body?.demoMode ? [...checks, ...demoChecks] : checks;
     const results: SmokeResult[] = [];
     for (const [name, check] of all) {
@@ -130,5 +136,6 @@ if (isMain(import.meta.url)) {
     for (const result of results) console.log(`${result.ok ? "ok  " : "FAIL"} ${result.name}: ${result.detail}`);
     const failed = results.filter((result) => !result.ok).length;
     console.log(failed ? `\n${failed} of ${results.length} checks failed.` : `\nAll ${results.length} checks passed.`);
-    process.exit(failed ? 1 : 0);
+    // Not process.exit(): leaving while fetch connections are still closing crashes Node on Windows (a libuv assertion).
+    process.exitCode = failed ? 1 : 0;
 }

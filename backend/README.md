@@ -9,7 +9,7 @@ Why things are built the way they are: see **[docs/decision.md](../docs/decision
 | **API** | `src/api/` | Node + Express 5 JSON API (`/api/v1`, with an `/api` alias) that accepts **Auth0 JWT access tokens**, plus WebSocket live updates on `/ws` and generated API docs on `/docs` |
 | **Admin app** | `src/admin/` | Node + EJS website: verify drivers, monitor rides, manage users, refunds, SMS and audit logs |
 | **Dev sign-in** | `src/dev/mock-oauth.ts` | Local stand-in for Auth0 (same JWTs and roles) for development and tests; off in production and once Auth0 is configured |
-| **Business logic** | `src/services/`, `src/shared/`, `src/db/` | SQLite database, rides, fares, drivers, OTP, JWT checks, OAuth |
+| **Business logic** | `src/services/`, `src/shared/`, `src/db/` | Postgres database (PGlite locally), rides, fares, drivers, OTP, JWT checks, OAuth |
 
 ## Actors
 
@@ -29,7 +29,7 @@ Why things are built the way they are: see **[docs/decision.md](../docs/decision
 The system context diagram is in `../docs/architecture/`.
 
 ```
- Web app ──JWT over HTTP/WS──► src/api (API :3000) ──► src/services ──► SQLite (data/rideshare.db)
+ Web app ──JWT over HTTP/WS──► src/api (API :3000) ──► src/services ──► Postgres (DATABASE_URL, or PGlite in data/pglite)
     │                              │   ├─ verifies JWTs with Auth0's public keys (JWKS)
     │ sign-in: OAuth 2.0 + PKCE    │   ├─ Ola Maps, or OSM: Nominatim (search), OSRM (routes)
     └──► Auth0 (or Dev sign-in) ◄──┘   ├─ payments (test-mode mock gateway)
@@ -139,6 +139,7 @@ Errors always look like `{ "error": { "code": "…", "message": "…" } }`. Book
 ```bash
 npm test
 npm run check     # type-check, lint, and the tests with an 80% line-coverage gate
+npm run test:postgres  # the service and API tests again on the Postgres in DATABASE_URL (own temporary schema), to see real concurrency
 ```
 
 The tests cover the ride state machine, migrations, payment webhook signatures, idempotent booking, card/UPI checkout, ride and trip history, activity timelines, the admin user page, the OpenAPI document, pricing segments, OTP on arrival, chat, ratings, safety, saved places, and the sign-in → JWT → onboarding with document upload → admin approval → booking → OTP → completion flow, including WebSocket updates and checks that forged, tampered, unsigned and wrong-audience JWTs and strangers viewing rides are rejected. Tests use a temporary database and never call the public map servers.
@@ -166,12 +167,12 @@ src/
 ├── admin/                  Admin website (Express + EJS): server.ts, routes.ts, web-app.ts, session-store.ts, view-helpers.ts
 │   ├── views/              pages, partials/ (layout) and error.ejs
 │   └── public/             stylesheet, browser script, favicon
-├── db/                     index.ts (connection, transactions, migration runner)  migrations/*.sql
+├── db/                     index.ts (Postgres or PGlite, transactions, migration runner)  migrations/*.sql
 ├── dev/                    Development only: mock-oauth.ts (stand-in for Auth0), seed.ts (demo data)
 └── shared/                 Small helpers used everywhere: types, errors (codes + AppError), events, pagination, request-context, security (rate limit, CSRF, headers), is-main
-scripts/                    dev.ts (runs API + admin + dev sign-in on separate ports), reset.ts, migrate.ts
+scripts/                    dev.ts (runs API + admin + dev sign-in on separate ports, in one process), reset.ts, migrate.ts
 tests/                      unit/ (pure rules)  services/ (business logic on a real DB)  api/ (HTTP, auth, full journey)  deploy/ (single-host server, hardening)  helpers/
-data/                       local SQLite database and uploads (git-ignored)
+data/                       local PGlite database and uploads (git-ignored)
 ```
 
 Guides live in the root `docs/` folder (decision log, demo, deploy, Auth0 setup, architecture diagram).

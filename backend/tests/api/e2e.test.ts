@@ -12,13 +12,9 @@ import { Client } from "../helpers/client.ts";
  * (tests/api-v1.test.ts covers the versioned API.)
  */
 
-let urls: Awaited<ReturnType<typeof startServers>>;
-test.before(async () => {
-    urls = await startServers();
-});
-test.after(() => stopServers());
+const urls = await startServers();
 
-test("health and public config", async () => {
+await test("health and public config", async () => {
     const health = (await (await fetch(`${urls.api}/api/health`)).json()) as Json;
     assert.equal(health.status, "ok");
     const config = (await (await fetch(`${urls.api}/api/config`)).json()) as Json;
@@ -32,13 +28,13 @@ test("health and public config", async () => {
     assert.equal(config.map.configured, false);
 });
 
-test("API requires a token", async () => {
+await test("API requires a token", async () => {
     const res = await new App(urls.api).call("GET", "/me");
     assert.equal(res.status, 401);
     assert.equal(res.body.error, "Please sign in again.", "legacy error format is a plain message");
 });
 
-test("sign-in only redirects to the app's registered callback", async () => {
+await test("sign-in only redirects to the app's registered callback", async () => {
     const res = await fetch(
         `${urls.mockOAuth}/authorize?client_id=rideshare-app&redirect_uri=${encodeURIComponent("exp://evil.example/--/auth")}&response_type=code&scope=openid&code_challenge=x&code_challenge_method=S256`,
         { redirect: "manual" }
@@ -46,7 +42,7 @@ test("sign-in only redirects to the app's registered callback", async () => {
     assert.equal(res.status, 400);
 });
 
-test("PKCE: an intercepted sign-in code is useless without the app's verifier, and works only once", async () => {
+await test("PKCE: an intercepted sign-in code is useless without the app's verifier, and works only once", async () => {
     const { code, verifier } = await authorizeCode(stamp("pkce"));
     const stolen = await tokenRequest({
         grant_type: "authorization_code",
@@ -60,7 +56,7 @@ test("PKCE: an intercepted sign-in code is useless without the app's verifier, a
     assert.equal(late.status, 400);
 });
 
-test("access tokens are RS256 JWTs for this API, with the user's roles", async () => {
+await test("access tokens are RS256 JWTs for this API, with the user's roles", async () => {
     const tokens = await appTokens("newdriver@example.test");
     const header = JSON.parse(Buffer.from(tokens.access_token.split(".")[0]!, "base64url").toString());
     assert.equal(header.alg, "RS256");
@@ -78,7 +74,7 @@ test("access tokens are RS256 JWTs for this API, with the user's roles", async (
     assert.equal(me.next, "profile");
 });
 
-test("forged, tampered and wrong-audience tokens are rejected", async () => {
+await test("forged, tampered and wrong-audience tokens are rejected", async () => {
     const real = await appTokens(stamp("jwt"));
     const [header, payload, signature] = real.access_token.split(".");
     const claims = jwtPayload(real.access_token);
@@ -105,7 +101,7 @@ test("forged, tampered and wrong-audience tokens are rejected", async () => {
     assert.equal((await app.call("GET", "/me")).status, 200);
 });
 
-test("refresh tokens get a new access token and rotate (each works once)", async () => {
+await test("refresh tokens get a new access token and rotate (each works once)", async () => {
     const app = new App(urls.api);
     await app.signIn(stamp("refresh"));
     const first = await tokenRequest({ grant_type: "refresh_token", refresh_token: app.refreshToken! });
@@ -118,7 +114,7 @@ test("refresh tokens get a new access token and rotate (each works once)", async
     assert.equal(reused.status, 400);
 });
 
-test("full journey: onboarding, admin approval, ride with OTP", async () => {
+await test("full journey: onboarding, admin approval, ride with OTP", async () => {
     const riderEmail = stamp("rider");
     const driverEmail = stamp("driver");
     const rider = await onboard(urls.api, "rider", riderEmail);
@@ -131,12 +127,21 @@ test("full journey: onboarding, admin approval, ride with OTP", async () => {
     const admin = new Client();
     let page = await admin.signIn(urls.admin, "admin@example.test", "Admin");
     assert.match(page.text, /Platform overview/);
-    const driverId = users.getByEmail(driverEmail)!.id;
+    const driverId = (await users.getByEmail(driverEmail))!.id;
     page = await admin.get(`${urls.admin}/drivers/${driverId}`);
-    const doc = page.text.match(/\/documents\/([0-9a-f-]+\.png)/)![1];
+    const doc = page.text.match(/\/documents\/([0-9a-f-]+\.webp)/)![1];
+    // Photos are stored small (WebP), and the admin sees what the automatic checks found, not a green tick for a photo.
+    assert.match(page.text, /stored \(was/);
+    assert.match(page.text, /This is a photo\. Its text is not read automatically/);
+    assert.match(page.text, /same file as the licence document/, "the test sends one image as all three documents");
+    assert.doesNotMatch(page.text, /badge-approved">matched/);
     assert.equal((await admin.get(`${urls.admin}/documents/${doc}`)).status, 200);
     page = await admin.post(`${urls.admin}/drivers/${driverId}/approve`, {}, page);
-    assert.match(page.text, /Driver approved/);
+    assert.match(
+        page.text,
+        /Driver approved/,
+        `page said: ${page.text.match(/class="alert[^>]*>[^<]*/)?.[0] ?? "(no message)"} at ${page.url}`
+    );
     assert.equal((await driver.ok("GET", "/me")).next, "ready");
 
     // Driver shares GPS and goes online.
@@ -191,13 +196,13 @@ test("full journey: onboarding, admin approval, ride with OTP", async () => {
 
     // Suspending the rider blocks their still-valid JWT at once.
     page = await admin.get(`${urls.admin}/users`);
-    await admin.post(`${urls.admin}/users/${users.getByEmail(riderEmail)!.id}/status`, { status: "suspended" }, page);
+    await admin.post(`${urls.admin}/users/${(await users.getByEmail(riderEmail))!.id}/status`, { status: "suspended" }, page);
     const blocked = await rider.call("GET", "/me");
     assert.equal(blocked.status, 403);
     assert.equal(blocked.body.error, "Your account is suspended.");
 });
 
-test("live updates: the socket says refresh when a ride changes", async () => {
+await test("live updates: the socket says refresh when a ride changes", async () => {
     const rider = await onboard(urls.api, "rider", stamp("live"));
     const socket = new WebSocket(urls.api.replace("http", "ws") + "/ws");
     const messages: string[] = [];
@@ -224,3 +229,5 @@ test("live updates: the socket says refresh when a ride changes", async () => {
     // Pushed from the domain event, not the 10 s fallback poll.
     assert.ok(Date.now() - started < 2000, `refresh took ${Date.now() - started} ms`);
 });
+
+await test("stop the servers", () => stopServers());

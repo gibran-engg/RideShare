@@ -3,12 +3,12 @@ import config from "../../config.ts";
 import { AppError } from "../../shared/errors.ts";
 
 /**
- * JWT access tokens from Auth0 (or the dev provider). The apps send one with every API call
+ * JWT access tokens from Supabase Auth, Auth0 (or the dev provider). The apps send one with every API call
  * (Authorization: Bearer <jwt>); the API trusts it only if all of these hold:
- *   - signed with RS256 by a key from the issuer's JWKS (no "none", no HS256 with a guessed secret)
- *   - "iss" is our Auth0 tenant and "aud" is our API, so a token for another app is rejected
+ *   - signed with an asymmetric key (RS256 or ES256) from the issuer's JWKS (no "none", no HS256 with a guessed secret)
+ *   - "iss" is our issuer and "aud" is our API, so a token for another app is rejected
  *   - "exp"/"nbf" say it is valid now (30 s clock tolerance)
- * Roles come from the custom claim the Auth0 Post-Login Action adds.
+ * Roles come from the token: Supabase's app_metadata.roles, or the custom claim Auth0's Post-Login Action adds.
  */
 
 export const ROLES = ["admin", "rider", "driver"] as const;
@@ -33,7 +33,17 @@ function issuerKeys() {
 
 /** The app roles in a token's (or ID token's) claims; unknown values are ignored. */
 export function rolesFrom(claims: Record<string, unknown>): AppRole[] {
-    const value = claims[config.identity.rolesClaim];
+    const name = config.identity.rolesClaim;
+    // Auth0's claim name is a URL (it contains dots), so try it as a plain key first; "a.b" otherwise means claims.a.b.
+    const value =
+        name in claims
+            ? claims[name]
+            : name
+                  .split(".")
+                  .reduce<unknown>(
+                      (node, key) => (node && typeof node === "object" ? (node as Record<string, unknown>)[key] : undefined),
+                      claims
+                  );
     return Array.isArray(value) ? ROLES.filter((role) => value.includes(role)) : [];
 }
 
@@ -44,7 +54,7 @@ export async function verifyAccessToken(token: unknown): Promise<AccessToken | n
         const { payload } = await jwtVerify(token, issuerKeys(), {
             issuer: config.identity.issuer,
             audience: config.identity.audience,
-            algorithms: ["RS256"],
+            algorithms: ["RS256", "ES256"],
             clockTolerance: 30,
             requiredClaims: ["sub", "exp"]
         });

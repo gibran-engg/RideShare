@@ -7,7 +7,7 @@ export function money(amount: number | null | undefined): string {
     return rupees.format(amount || 0);
 }
 
-/** SQLite datetime('now') values are UTC without a zone marker. */
+/** The database's datetime('now') values are UTC without a zone marker. */
 function parseDate(value: string | null | undefined): Date | null {
     if (!value) return null;
     return new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);

@@ -5,7 +5,7 @@ export const rupees = (amount) => `₹${Math.round(Number(amount) || 0).toLocale
 
 export function dateTime(value) {
   if (!value) return ''
-  // SQLite times are UTC without a zone ("2026-11-11 08:30:00").
+  // Database times are UTC without a zone ("2026-11-11 08:30:00").
   const date = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(' ', 'T')}Z`)
   return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 }

@@ -30,8 +30,7 @@ export function shutdownOn(server: http.Server): void {
         stopping = true;
         console.log(`${signal} received, shutting down`);
         server.close(() => {
-            db.close();
-            process.exit(0);
+            void db.close().finally(() => process.exit(0));
         });
         server.closeIdleConnections();
         setTimeout(() => process.exit(0), 5000).unref();

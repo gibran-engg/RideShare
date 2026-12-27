@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { startSignIn } from '../../api/auth'
+import SupabaseSignIn from './SupabaseSignIn'
 import { useSession } from '../../context/session'
 import { ErrorText } from '../../components/common/ErrorText'
 
@@ -81,7 +82,9 @@ export default function Welcome() {
         </ul>
       </div>
       <div className="relative z-10 mt-6 space-y-3 rounded-t-[28px] bg-white p-6 pb-7 text-ink shadow-pop">
-        {isPickerDemo ? (
+        {config?.auth.provider === 'supabase' ? (
+          <SupabaseSignIn />
+        ) : isPickerDemo ? (
           <>
             <button className="btn-primary w-full" disabled={busy || !config} onClick={() => signIn()}>
               <i className="ri-play-circle-line text-lg" /> Try the demo

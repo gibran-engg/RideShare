@@ -37,13 +37,18 @@ function environment(port: number, database: string): NodeJS.ProcessEnv {
         PUBLIC_URL: `http://127.0.0.1:${port}`,
         API_PORT: String(port),
         DEV_HOST: "127.0.0.1",
+        DATABASE_URL: "",
         DATABASE_PATH: database,
         UPLOAD_DIR: path.join(workDir, "uploads"),
-        BACKUP_EVERY_HOURS: "0",
         SESSION_SECRET: "load-test",
         PAYMENT_WEBHOOK_SECRET: "load-test",
         // The per-IP ceiling is a protection, not what is being measured.
         RATE_LIMIT_PER_MINUTE: "100000000",
+        AUTH_PROVIDER: "",
+        SUPABASE_URL: "",
+        SUPABASE_PUBLISHABLE_KEY: "",
+        DOCUMENT_STORAGE: "",
+        SUPABASE_SECRET_KEY: "",
         AUTH0_DOMAIN: "",
         AUTH0_AUDIENCE: "",
         AUTH0_APP_CLIENT_ID: "",
@@ -152,7 +157,7 @@ async function httpPart(): Promise<void> {
     const origin = `http://127.0.0.1:${port}`;
     const server = spawn("node", ["--disable-warning=ExperimentalWarning", "src/server.ts"], {
         cwd: path.join(import.meta.dirname, ".."),
-        env: environment(port, path.join(workDir, "http.db")),
+        env: environment(port, path.join(workDir, "http")),
         stdio: ["ignore", "pipe", "pipe"]
     });
     let log = "";
@@ -201,7 +206,7 @@ async function httpPart(): Promise<void> {
 
 async function writePart(): Promise<void> {
     // Settings must be in place before the app's modules read them.
-    Object.assign(process.env, environment(0, path.join(workDir, "writes.db")));
+    Object.assign(process.env, environment(0, path.join(workDir, "writes")));
     const [{ seed }, db, driversService, ridesRepo, usersService] = await Promise.all([
         import("../src/dev/seed.ts"),
         import("../src/db/index.ts"),
@@ -209,17 +214,17 @@ async function writePart(): Promise<void> {
         import("../src/services/rides/repository.ts"),
         import("../src/services/users/service.ts")
     ]);
-    seed({ quiet: true });
-    const driver = usersService.getByEmail("driver@example.test")!;
-    const rider = usersService.getByEmail("rider@example.test")!;
+    await seed({ quiet: true });
+    const driver = (await usersService.getByEmail("driver@example.test"))!;
+    const rider = (await usersService.getByEmail("rider@example.test"))!;
 
-    const time = (count: number, work: (i: number) => void): number => {
+    const time = async (count: number, work: (i: number) => Promise<unknown>): Promise<number> => {
         const t0 = performance.now();
-        for (let i = 0; i < count; i++) work(i);
+        for (let i = 0; i < count; i++) await work(i);
         return Math.round(count / ((performance.now() - t0) / 1000));
     };
 
-    const positions = time(20_000, (i) =>
+    const positions = await time(5_000, (i) =>
         driversService.setLocation(driver.id, { lat: 19.07 + (i % 100) / 10000, lng: 72.87 + (i % 100) / 10000 })
     );
     const trip = {
@@ -238,16 +243,22 @@ async function writePart(): Promise<void> {
         routeGeometry: [] as [number, number][],
         paymentMethod: "cash" as const
     };
-    const rides = time(5_000, () => db.transaction(() => ridesRepo.insert(trip)));
+    // A rider may only have one live ride, so each one is cancelled straight away, inside the same transaction.
+    const rides = await time(1_000, () =>
+        db.transaction(async () => {
+            const id = await ridesRepo.insert(trip);
+            await db.run("UPDATE rides SET status = 'cancelled' WHERE id = ?", id);
+        })
+    );
 
-    console.log("\nDatabase writes (SQLite, WAL, this process; every call is its own committed transaction)");
+    console.log("\nDatabase writes (PGlite, in this process; every call is its own committed transaction)");
     console.log(`  driver position updates : ${positions.toLocaleString()} per second`);
     console.log(`  new rides               : ${rides.toLocaleString()} per second`);
     console.log(
         `  -> a driver reports a position every 8 seconds (DriverHome.jsx) and a ride takes minutes, so ${positions.toLocaleString()} writes/s is roughly ` +
             `${Math.round(positions * 8).toLocaleString()} drivers online at once, long before any other limit.`
     );
-    db.close();
+    await db.close();
 }
 
 try {

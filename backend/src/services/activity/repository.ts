@@ -12,27 +12,27 @@ export interface NewActivity {
     userAgent?: string | null;
 }
 
-export function insert(event: NewActivity): void {
-    db.get()
-        .prepare(
-            "INSERT INTO activity_events (user_id, type, entity_type, entity_id, metadata, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)"
-        )
-        .run(
-            event.userId,
-            event.type,
-            event.entityType ?? null,
-            event.entityId ?? null,
-            event.metadata ? JSON.stringify(event.metadata) : null,
-            event.ip ?? null,
-            event.userAgent ? event.userAgent.slice(0, 300) : null
-        );
+export async function insert(event: NewActivity): Promise<void> {
+    await db.run(
+        "INSERT INTO activity_events (user_id, type, entity_type, entity_id, metadata, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        event.userId,
+        event.type,
+        event.entityType ?? null,
+        event.entityId ?? null,
+        event.metadata ? JSON.stringify(event.metadata) : null,
+        event.ip ?? null,
+        event.userAgent ? event.userAgent.slice(0, 300) : null
+    );
 }
 
-export function listFor(userId: number, page: PageQuery = {}): Page<ActivityRow> {
+export async function listFor(userId: number, page: PageQuery = {}): Promise<Page<ActivityRow>> {
     const limit = pageLimit(page);
-    const rows = db
-        .get()
-        .prepare("SELECT * FROM activity_events WHERE user_id = ? AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?")
-        .all(userId, page.cursor ?? null, page.cursor ?? null, limit + 1) as unknown as ActivityRow[];
+    const rows = await db.all<ActivityRow>(
+        "SELECT * FROM activity_events WHERE user_id = ? AND (?::int IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
+        userId,
+        page.cursor ?? null,
+        page.cursor ?? null,
+        limit + 1
+    );
     return toPage(rows, limit);
 }

@@ -25,10 +25,10 @@ add(
             schemaVersion: z.number().nullable()
         })
     },
-    (input, req, res) => {
+    async (input, req, res) => {
         let schemaVersion: number | null = null;
         try {
-            schemaVersion = db.schemaVersion();
+            schemaVersion = await db.schemaVersion();
         } catch {
             res.status(503);
             return { status: "degraded", service: "rideshare-api", database: "unavailable", schemaVersion };
@@ -53,8 +53,8 @@ add(
         }),
         errors: [503]
     },
-    (input, req, res) => {
-        const { ready, database, sweeper } = systemStatus.readiness();
+    async (input, req, res) => {
+        const { ready, database, sweeper } = await systemStatus.readiness();
         if (!ready) res.status(503);
         return { status: ready ? "ready" : "not_ready", database, sweeper };
     }
@@ -69,7 +69,7 @@ add(
         auth: false,
         response: z.object({
             auth: z.object({
-                provider: z.enum(["auth0", "mock"]),
+                provider: z.enum(["supabase", "auth0", "mock"]),
                 issuer: z.string(),
                 clientId: z.string(),
                 audience: z.string()

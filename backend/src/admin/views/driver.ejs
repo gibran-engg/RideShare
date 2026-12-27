@@ -33,7 +33,8 @@
         <section class="card">
             <h2>Documents</h2>
             <div class="grid grid-2">
-                <% for (const [label, file] of [["Driving licence", driver.license_doc], ["Vehicle RC", driver.rc_doc], ["Insurance", driver.insurance_doc]]) { %>
+                <% for (const [label, file, kind] of [["Driving licence", driver.license_doc, "license"], ["Vehicle RC", driver.rc_doc, "rc"], ["Insurance", driver.insurance_doc, "insurance"]]) { %>
+                <% const check = checks[kind]; %>
                 <div>
                     <p class="eyebrow"><%= label %></p>
                     <% if (!file) { %>
@@ -43,9 +44,23 @@
                     <% } else { %>
                     <a href="<%= base %>/documents/<%= file %>" target="_blank" rel="noopener"><img class="doc-preview" src="<%= base %>/documents/<%= file %>" alt="<%= label %> for <%= driver.name %>"></a>
                     <% } %>
+                    <% if (check && check.docName === file) { %>
+                    <p class="small">
+                        <span class="badge badge-<%= check.status === "flagged" ? "rejected" : check.status === "matched" ? "approved" : "pending" %>"><%= check.status === "flagged" ? "needs a look" : check.status === "matched" ? "matched" : "not checked" %></span>
+                        <span class="muted"><%= h.bytes(check.storedBytes) %> stored (was <%= h.bytes(check.originalBytes) %>)</span>
+                    </p>
+                    <ul class="small">
+                        <% for (const f of check.findings) { %>
+                        <li><%= f.level === "match" ? "✔" : f.level === "flag" ? "⚠" : "ℹ" %> <%= f.message %></li>
+                        <% } %>
+                    </ul>
+                    <% } else if (file) { %>
+                    <p class="muted small">No automatic checks were run on this file.</p>
+                    <% } %>
                 </div>
                 <% } %>
             </div>
+            <p class="muted small">The automatic checks compare what the driver typed with the document. They never approve or reject anyone, and a photo's text is not read, so a photo shows "not checked" unless something looks wrong with it.</p>
         </section>
 
         <% if (trips.length) { %>

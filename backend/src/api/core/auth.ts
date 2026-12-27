@@ -19,9 +19,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
 /** Riders and drivers must finish onboarding (drivers must be approved) first. */
 export function requireReady(role?: Role) {
-    return (req: Request, res: Response, next: NextFunction): void => {
+    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
         const user = req.user!;
-        if (users.onboardingStep(user) !== "ready")
+        if ((await users.onboardingStep(user)) !== "ready")
             return next(new AppError("ONBOARDING_INCOMPLETE", "Finish setting up your account first."));
         if (role && user.role !== role) return next(new AppError("FORBIDDEN", `Only ${role}s can do that.`));
         next();

@@ -96,6 +96,14 @@ export function flash(req: Request, res: Response, next: NextFunction): void {
         req.session.flash = req.session.flash || [];
         req.session.flash.push({ type, message });
     };
+    // express-session sends a redirect's headers before its session write has finished, so the browser can follow the
+    // redirect and read the old session (no flash message, or the sign-in not yet there). With a database a network
+    // away that gap is real. Saving first closes it.
+    const redirect = res.redirect.bind(res) as (...args: unknown[]) => void;
+    res.redirect = ((...args: unknown[]) => {
+        if (!req.session) return redirect(...args);
+        req.session.save(() => redirect(...args));
+    }) as typeof res.redirect;
     next();
 }
 

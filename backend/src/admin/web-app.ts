@@ -2,7 +2,6 @@ import path from "node:path";
 import express from "express";
 import type { Express } from "express";
 import config, { basePath } from "../config.ts";
-import * as db from "../db/index.ts";
 import { sessionMiddleware } from "./session-store.ts";
 import { csrf, flash, securityHeaders } from "../shared/security.ts";
 import * as helpers from "./view-helpers.ts";
@@ -13,8 +12,6 @@ const PUBLIC_DIR = path.join(import.meta.dirname, "public");
 
 /** Common Express setup for the server-rendered admin site. Routes are added by the caller. */
 export function createWebApp({ name, cookieName }: { name: string; cookieName: string }): Express {
-    db.open();
-
     const app = express();
     app.disable("x-powered-by");
     if (config.isProduction) app.set("trust proxy", 1);

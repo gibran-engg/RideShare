@@ -3,11 +3,11 @@
  * The seeded emails match the quick-pick accounts on the dev sign-in page.
  */
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import config from "../config.ts";
 import { isMain } from "../shared/is-main.ts";
 import * as db from "../db/index.ts";
+import { documents } from "../services/storage/index.ts";
+import { buildPdf } from "./pdf.ts";
 import * as drivers from "../services/drivers/service.ts";
 import * as savedPlaces from "../services/saved-places/service.ts";
 import * as users from "../services/users/service.ts";
@@ -23,44 +23,24 @@ const SPOTS = {
 };
 
 // A tiny but valid PDF used as a placeholder document.
-function placeholderPdf(title: string): string {
-    const text = `RideShare demo document: ${title}`;
-    const stream = `BT /F1 14 Tf 30 100 Td (${text}) Tj ET`;
-    const objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
-    ];
-
-    let body = "%PDF-1.4\n";
-    const offsets: number[] = [];
-    objects.forEach((object, index) => {
-        offsets.push(body.length);
-        body += `${index + 1} 0 obj\n${object}\nendobj\n`;
-    });
-    const xref = body.length;
-    body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-    body += offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-    body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-
-    fs.mkdirSync(config.uploadDir, { recursive: true });
+async function placeholderPdf(title: string): Promise<string> {
     const name = `${crypto.randomUUID()}.pdf`;
-    fs.writeFileSync(path.join(config.uploadDir, name), body);
+    await documents.put(name, buildPdf([`RideShare demo document: ${title}`]));
     return name;
 }
 
-function ensureUser({ email, name, phone, role }: { email: string; name: string; phone: string; role: Role }): UserRow {
-    const existing = users.getByEmail(email);
+async function ensureUser({ email, name, phone, role }: { email: string; name: string; phone: string; role: Role }): Promise<UserRow> {
+    const existing = await users.getByEmail(email);
     if (existing) return existing;
-    db.get()
-        .prepare(
-            `INSERT INTO users (email, name, phone, phone_verified, role, onboarding_complete)
-             VALUES (?, ?, ?, 1, ?, 1)`
-        )
-        .run(email, name, phone, role);
-    return users.getByEmail(email)!;
+    await db.run(
+        `INSERT INTO users (email, name, phone, phone_verified, role, onboarding_complete)
+         VALUES (?, ?, ?, 1, ?, 1)`,
+        email,
+        name,
+        phone,
+        role
+    );
+    return (await users.getByEmail(email))!;
 }
 
 interface Vehicle {
@@ -80,9 +60,9 @@ function yearsFromNow(years: number): string {
     return date.toISOString().slice(0, 10);
 }
 
-function ensureDriver(user: UserRow, vehicle: Vehicle, status: "approved" | "pending", spot: Point): void {
-    if (drivers.get(user.id)) return;
-    drivers.submit(
+async function ensureDriver(user: UserRow, vehicle: Vehicle, status: "approved" | "pending", spot: Point): Promise<void> {
+    if (await drivers.get(user.id)) return;
+    await drivers.submit(
         user.id,
         {
             licenseNumber: vehicle.license,
@@ -96,27 +76,38 @@ function ensureDriver(user: UserRow, vehicle: Vehicle, status: "approved" | "pen
             insuranceExpiry: yearsFromNow(1)
         },
         {
-            licenseDoc: placeholderPdf(`Driving licence ${vehicle.license}`),
-            rcDoc: placeholderPdf(`RC ${vehicle.plate}`),
-            insuranceDoc: placeholderPdf(`Insurance ${vehicle.plate}`)
+            licenseDoc: await placeholderPdf(`Driving licence ${vehicle.license}`),
+            rcDoc: await placeholderPdf(`RC ${vehicle.plate}`),
+            insuranceDoc: await placeholderPdf(`Insurance ${vehicle.plate}`)
         }
     );
     if (status === "approved") {
-        db.get()
-            .prepare(
-                "UPDATE drivers SET verification_status = 'approved', reviewed_at = datetime('now'), lat = ?, lng = ? WHERE user_id = ?"
-            )
-            .run(spot.lat, spot.lng, user.id);
+        await db.run(
+            "UPDATE drivers SET verification_status = 'approved', reviewed_at = datetime('now'), lat = ?, lng = ? WHERE user_id = ?",
+            spot.lat,
+            spot.lng,
+            user.id
+        );
     }
 }
 
-function activity(userId: number, type: string, rideId: number | null, metadata: Record<string, unknown>, daysAgo: number): void {
-    db.get()
-        .prepare(
-            `INSERT INTO activity_events (user_id, type, entity_type, entity_id, metadata, created_at)
-             VALUES (?, ?, ?, ?, ?, datetime('now', ?))`
-        )
-        .run(userId, type, rideId ? "ride" : null, rideId, JSON.stringify(metadata), `-${daysAgo} days`);
+async function activity(
+    userId: number,
+    type: string,
+    rideId: number | null,
+    metadata: Record<string, unknown>,
+    daysAgo: number
+): Promise<void> {
+    await db.run(
+        `INSERT INTO activity_events (user_id, type, entity_type, entity_id, metadata, created_at)
+         VALUES (?, ?, ?, ?, ?, datetime('now', ?))`,
+        userId,
+        type,
+        rideId ? "ride" : null,
+        rideId,
+        JSON.stringify(metadata),
+        `-${daysAgo} days`
+    );
 }
 
 interface PastTrip {
@@ -131,8 +122,8 @@ interface PastTrip {
 }
 
 /** A few finished trips so ride history, earnings, payments and timelines aren't empty. */
-function seedHistory(rider: UserRow, driver: UserRow): number {
-    const already = db.get().prepare("SELECT COUNT(*) AS n FROM rides WHERE rider_id = ?").get(rider.id) as { n: number };
+async function seedHistory(rider: UserRow, driver: UserRow): Promise<number> {
+    const already = (await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM rides WHERE rider_id = ?", rider.id))!;
     if (already.n > 0) return 0;
 
     const trips: PastTrip[] = [
@@ -147,94 +138,82 @@ function seedHistory(rider: UserRow, driver: UserRow): number {
         const to = SPOTS[trip.to];
         const ago = `-${trip.daysAgo} days`;
         const cancelled = trip.outcome === "cancelled";
-        const rideId = Number(
-            db
-                .get()
-                .prepare(
-                    `INSERT INTO rides (rider_id, driver_id, pickup_name, pickup_lat, pickup_lng, drop_name, drop_lat, drop_lng,
-                                        vehicle_type, distance_km, duration_min, fare, otp, status, route_geometry,
-                                        payment_method, payment_status, cancelled_by, cancel_reason,
-                                        requested_at, accepted_at, arrived_at, started_at, completed_at, cancelled_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'car', ?, ?, ?, '0000', ?, ?, ?, ?, ?, ?,
-                             datetime('now', ?, '-40 minutes'), datetime('now', ?, '-38 minutes'),
-                             CASE WHEN ? THEN NULL ELSE datetime('now', ?, '-32 minutes') END,
-                             CASE WHEN ? THEN NULL ELSE datetime('now', ?, '-30 minutes') END,
-                             CASE WHEN ? THEN NULL ELSE datetime('now', ?) END,
-                             CASE WHEN ? THEN datetime('now', ?, '-35 minutes') END)`
-                )
-                .run(
-                    rider.id,
-                    driver.id,
-                    from.name,
-                    from.lat,
-                    from.lng,
-                    to.name,
-                    to.lat,
-                    to.lng,
-                    trip.km,
-                    trip.min,
-                    trip.fare,
-                    cancelled ? "cancelled" : "completed",
-                    JSON.stringify([
-                        [from.lat, from.lng],
-                        [to.lat, to.lng]
-                    ]),
-                    trip.method,
-                    cancelled ? "unpaid" : trip.outcome,
-                    cancelled ? "rider" : null,
-                    cancelled ? "Plans changed" : null,
-                    ago,
-                    ago,
-                    cancelled ? 1 : 0,
-                    ago,
-                    cancelled ? 1 : 0,
-                    ago,
-                    cancelled ? 1 : 0,
-                    ago,
-                    cancelled ? 1 : 0,
-                    ago
-                ).lastInsertRowid
+        const rideId = await db.insert(
+            `INSERT INTO rides (rider_id, driver_id, pickup_name, pickup_lat, pickup_lng, drop_name, drop_lat, drop_lng,
+                                vehicle_type, distance_km, duration_min, fare, otp, status, route_geometry,
+                                payment_method, payment_status, cancelled_by, cancel_reason,
+                                requested_at, accepted_at, arrived_at, started_at, completed_at, cancelled_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'car', ?, ?, ?, '0000', ?, ?, ?, ?, ?, ?,
+                     datetime('now', ?, '-40 minutes'), datetime('now', ?, '-38 minutes'),
+                     CASE WHEN ? = 1 THEN NULL ELSE datetime('now', ?, '-32 minutes') END,
+                     CASE WHEN ? = 1 THEN NULL ELSE datetime('now', ?, '-30 minutes') END,
+                     CASE WHEN ? = 1 THEN NULL ELSE datetime('now', ?) END,
+                     CASE WHEN ? = 1 THEN datetime('now', ?, '-35 minutes') END)`,
+            rider.id,
+            driver.id,
+            from.name,
+            from.lat,
+            from.lng,
+            to.name,
+            to.lat,
+            to.lng,
+            trip.km,
+            trip.min,
+            trip.fare,
+            cancelled ? "cancelled" : "completed",
+            JSON.stringify([
+                [from.lat, from.lng],
+                [to.lat, to.lng]
+            ]),
+            trip.method,
+            cancelled ? "unpaid" : trip.outcome,
+            cancelled ? "rider" : null,
+            cancelled ? "Plans changed" : null,
+            ago,
+            ago,
+            cancelled ? 1 : 0,
+            ago,
+            cancelled ? 1 : 0,
+            ago,
+            cancelled ? 1 : 0,
+            ago,
+            cancelled ? 1 : 0,
+            ago
         );
 
         for (const userId of [rider.id, driver.id])
-            activity(userId, "ride.requested", rideId, { fare: trip.fare, paymentMethod: trip.method }, trip.daysAgo);
+            await activity(userId, "ride.requested", rideId, { fare: trip.fare, paymentMethod: trip.method }, trip.daysAgo);
         if (cancelled) {
             for (const userId of [rider.id, driver.id])
-                activity(userId, "ride.cancelled", rideId, { cancelledBy: "rider", reason: "Plans changed" }, trip.daysAgo);
+                await activity(userId, "ride.cancelled", rideId, { cancelledBy: "rider", reason: "Plans changed" }, trip.daysAgo);
             continue;
         }
-        for (const userId of [rider.id, driver.id]) activity(userId, "ride.completed", rideId, { fare: trip.fare }, trip.daysAgo);
+        for (const userId of [rider.id, driver.id]) await activity(userId, "ride.completed", rideId, { fare: trip.fare }, trip.daysAgo);
         // Both sides rated the paid trips, so ratings show up from the start.
         if (trip.outcome === "paid") {
-            const rate = db.get().prepare("INSERT INTO ride_ratings (ride_id, rater_id, ratee_id, stars, tags) VALUES (?, ?, ?, ?, ?)");
-            rate.run(rideId, rider.id, driver.id, trip.daysAgo > 4 ? 5 : 4, JSON.stringify(["Safe driving", "Polite"]));
-            rate.run(rideId, driver.id, rider.id, 5, JSON.stringify(["On time"]));
+            const rate = "INSERT INTO ride_ratings (ride_id, rater_id, ratee_id, stars, tags) VALUES (?, ?, ?, ?, ?)";
+            await db.run(rate, rideId, rider.id, driver.id, trip.daysAgo > 4 ? 5 : 4, JSON.stringify(["Safe driving", "Polite"]));
+            await db.run(rate, rideId, driver.id, rider.id, 5, JSON.stringify(["On time"]));
         }
 
         const status = trip.outcome === "paid" ? "succeeded" : "pending";
-        const paymentId = Number(
-            db
-                .get()
-                .prepare(
-                    `INSERT INTO payments (ride_id, rider_id, driver_id, amount, currency, method, status, provider, created_at, updated_at, paid_at)
-                     VALUES (?, ?, ?, ?, 'INR', ?, ?, ?, datetime('now', ?), datetime('now', ?), CASE WHEN ? = 'succeeded' THEN datetime('now', ?) END)`
-                )
-                .run(
-                    rideId,
-                    rider.id,
-                    driver.id,
-                    trip.fare,
-                    trip.method,
-                    status,
-                    trip.method === "cash" ? "cash" : "mock",
-                    ago,
-                    ago,
-                    status,
-                    ago
-                ).lastInsertRowid
+        const paymentId = await db.insert(
+            `INSERT INTO payments (ride_id, rider_id, driver_id, amount, currency, method, status, provider, created_at, updated_at, paid_at)
+             VALUES (?, ?, ?, ?, 'INR', ?, ?, ?, datetime('now', ?), datetime('now', ?), CASE WHEN ? = 'succeeded' THEN datetime('now', ?) END)`,
+            rideId,
+            rider.id,
+            driver.id,
+            trip.fare,
+            trip.method,
+            status,
+            trip.method === "cash" ? "cash" : "mock",
+            ago,
+            ago,
+            status,
+            ago
         );
         for (const userId of [rider.id, driver.id]) {
-            activity(userId, `payment.${status}`, rideId, { paymentId, amount: trip.fare, method: trip.method }, trip.daysAgo);
+            await activity(userId, `payment.${status}`, rideId, { paymentId, amount: trip.fare, method: trip.method }, trip.daysAgo);
         }
     }
     return trips.length;
@@ -244,16 +223,16 @@ function seedHistory(rider: UserRow, driver: UserRow): number {
  * Adds the demo accounts and a few past rides. Safe to run more than once. Refuses to run in
  * production unless DEMO_MODE=true (a public demo with fake data).
  */
-export function seed({ quiet = false }: { quiet?: boolean } = {}): void {
+export async function seed({ quiet = false }: { quiet?: boolean } = {}): Promise<void> {
     if (config.isProduction && !config.demoMode) {
         throw new Error("Refusing to seed demo data in production (set DEMO_MODE=true for a fake-data demo).");
     }
-    db.open();
+    await db.ready();
 
-    const rider = ensureUser({ email: config.demo.riderEmail, name: "Asha Rider", phone: "+919800000001", role: "rider" });
+    const rider = await ensureUser({ email: config.demo.riderEmail, name: "Asha Rider", phone: "+919800000001", role: "rider" });
 
-    const driver = ensureUser({ email: config.demo.driverEmail, name: "Ravi Driver", phone: "+919800000002", role: "driver" });
-    ensureDriver(
+    const driver = await ensureUser({ email: config.demo.driverEmail, name: "Ravi Driver", phone: "+919800000002", role: "driver" });
+    await ensureDriver(
         driver,
         {
             license: "MH0220190012345",
@@ -268,8 +247,13 @@ export function seed({ quiet = false }: { quiet?: boolean } = {}): void {
         SPOTS.ghatkopar
     );
 
-    const pending = ensureUser({ email: "pending.driver@example.test", name: "Priya Pending", phone: "+919800000003", role: "driver" });
-    ensureDriver(
+    const pending = await ensureUser({
+        email: "pending.driver@example.test",
+        name: "Priya Pending",
+        phone: "+919800000003",
+        role: "driver"
+    });
+    await ensureDriver(
         pending,
         {
             license: "MH0320210054321",
@@ -284,10 +268,10 @@ export function seed({ quiet = false }: { quiet?: boolean } = {}): void {
         SPOTS.vidyavihar
     );
 
-    const trips = seedHistory(rider, driver);
-    if (!savedPlaces.list(rider.id).length) {
-        savedPlaces.save(rider.id, { label: "Home", ...SPOTS.ghatkopar });
-        savedPlaces.save(rider.id, { label: "Work", ...SPOTS.bkc });
+    const trips = await seedHistory(rider, driver);
+    if (!(await savedPlaces.list(rider.id)).length) {
+        await savedPlaces.save(rider.id, { label: "Home", ...SPOTS.ghatkopar });
+        await savedPlaces.save(rider.id, { label: "Work", ...SPOTS.bkc });
     }
 
     if (!quiet) {
@@ -305,7 +289,8 @@ the users you created in your Auth0 tenant instead (see docs/auth0-setup.md).
 
 if (isMain(import.meta.url)) {
     try {
-        seed();
+        await seed();
+        await db.close();
     } catch (err) {
         console.error((err as Error).message);
         process.exit(1);

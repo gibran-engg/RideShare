@@ -11,8 +11,8 @@ const tags = ["Auth"];
 
 add(
     { method: "post", path: "/auth/logout", summary: "Record a sign-out (the app discards its tokens)", tags, response: Ok },
-    ({ user }) => {
-        users.signOut(user.id);
+    async ({ user }) => {
+        await users.signOut(user.id);
         return { ok: true };
     }
 );

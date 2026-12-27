@@ -3,7 +3,6 @@ import swaggerUi from "swagger-ui-express";
 import * as activity from "../services/activity/service.ts";
 import config from "../config.ts";
 import * as security from "../shared/security.ts";
-import * as db from "../db/index.ts";
 import { errorHandler, notFound, requestContext } from "./core/error-handler.ts";
 import { openApiDocument } from "./core/openapi.ts";
 import { requestLog } from "./core/request-log.ts";
@@ -17,7 +16,7 @@ import ridesRouter from "./features/rides/router.ts";
 import systemRouter from "./features/system/router.ts";
 import usersRouter from "./features/users/router.ts";
 
-db.open();
+// The database opens on its first query (start-up also checks it, so a wrong DATABASE_URL fails early).
 activity.startRecording();
 
 /** Version 1 of the JSON API. Also served at /api for apps built before versioning. */

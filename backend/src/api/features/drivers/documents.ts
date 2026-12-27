@@ -1,10 +1,7 @@
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import multer from "multer";
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../../../shared/errors.ts";
-import config from "../../../config.ts";
+import type { RawUpload } from "../../../services/documents/service.ts";
 
 /** Driver licence, RC and insurance uploads: photo or PDF, max 8 MB each, content checked against the declared type. */
 
@@ -46,15 +43,12 @@ function matchesType(buffer: Buffer, type: { magic: number[] }, mimetype: string
     return buffer.subarray(0, 1024).includes(Buffer.from(type.magic));
 }
 
-/** Check the file's real content matches its declared type, then store it with a random name. `label` names the document in the error. */
-export function saveDocument(file: Express.Multer.File | undefined, label = "That file"): string | null {
+/** Confirm the file's real content matches its declared type. Shrinking, checking and storing it happen in the documents service. `label` names the document in the error. */
+export function validateUpload(file: Express.Multer.File | undefined, label = "That file"): RawUpload | null {
     if (!file) return null;
     const type = ALLOWED_TYPES[file.mimetype]!;
     if (!matchesType(file.buffer, type, file.mimetype)) {
         throw new AppError("VALIDATION_FAILED", `${label} doesn't look like a valid JPG, PNG or PDF. Try another file.`);
     }
-    fs.mkdirSync(config.uploadDir, { recursive: true });
-    const name = `${crypto.randomUUID()}${type.ext}`;
-    fs.writeFileSync(path.join(config.uploadDir, name), file.buffer);
-    return name;
+    return { bytes: file.buffer, mimetype: file.mimetype };
 }

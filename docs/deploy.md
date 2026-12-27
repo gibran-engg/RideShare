@@ -59,7 +59,7 @@ It takes a few seconds and checks that the web app, API, database, background sw
 |---|---|
 | `/api/v1/health` | **Liveness.** The process is up. Render's health check uses this. |
 | `/api/v1/health/ready` | **Readiness.** The database answers *and* the sweeper (which expires stuck requests and frees rides from vanished drivers) has reported in the last minute. `503` when not. |
-| Admin site, **Overview → System health** | Uptime, requests served, server errors, typical and slow response times, live connections, the last sweep, database size, newest backup. |
+| Admin site, **Overview → System health** | Uptime, requests served, server errors, typical and slow response times, live connections, the last sweep, database size and which database engine is in use. |
 | Render **Logs** | In production every request is one JSON line: `{"message":"GET /api/v1/rides","requestId":"…","route":"/api/v1/rides","status":201,"ms":42,"userId":7}`. The `requestId` is also sent to the app in the `X-Request-Id` header, so a user's error can be found by id. Health checks are left out. |
 
 When a page is slow, the Slowest routes line on the System health card says which route, and `npm test` fails if a new query reads a whole table without an index (`tests/unit/query-plans.test.ts`).
@@ -73,23 +73,27 @@ Two different things can go wrong, and they are undone differently.
 - In Render, open the service → **Deploys**, pick the last good one and roll back to it (check the dashboard: on some plans this is a button, on others you redeploy that commit); or
 - `git revert <bad commit>` and push. CI runs the smoke test on the revert before it deploys.
 
-Then run the smoke test. Migrations only move forward, and so far each one has only added things (a table, a column) or dropped an unused index, so the previous version of the code keeps working on the newer database. If a future migration renames or removes something the old code uses, roll back by restoring the pre-migration backup instead.
+Then run the smoke test. Migrations only move forward, and so far each one has only added things (a table, a column) or dropped an unused index, so the previous version of the code keeps working on the newer database. If a future migration renames or removes something the old code uses, roll back by restoring a Supabase backup taken before the deploy.
 
-**The data is bad** (a bad migration, a bug that deleted or overwrote rows). Restore a backup:
+**The data is bad** (a bad migration, a bug that deleted or overwrote rows). The database is Supabase's, so its backups are the safety net:
 
-1. Stop the server (a restore replaces the database file, which the server holds open).
-2. `npm run db:restore -- latest` (or name a file; `npm run db:restore` lists them).
-3. Start the server. The database it replaced is kept beside it as `*.before-restore-<time>`, so even a restore can be undone.
+1. In Supabase, **Database → Backups** lists the daily backups (restore from one, or use point-in-time recovery if the plan includes it). Restoring replaces the whole database, so stop the app first.
+2. For a copy of your own before a risky change, run `pg_dump "$DATABASE_URL" > before.sql` from a machine with the Postgres tools (use the Session pooler URL; keep the file private, it holds real data), and `psql "$DATABASE_URL" < before.sql` to put it back into an empty database.
+3. Start the app. Migrations are recorded in `schema_migrations` and only run if missing.
 
-Backups come from three places, all consistent point-in-time copies made with SQLite's `VACUUM INTO` (never copy the `.db` file by hand while the server runs: recent writes live in the `-wal` file and are silently missing from a plain copy):
+Without `DATABASE_URL` the app keeps a throwaway PGlite database in `data/pglite` (the fake-data demo). That one is not backed up and is wiped by a free Render restart; it is re-seeded at every start.
 
-| Backup | When | Where |
-|---|---|---|
-| Scheduled | every `BACKUP_EVERY_HOURS` (production default 24; `0` turns it off), newest `BACKUP_KEEP` (7) kept | `BACKUP_DIR` (default `data/backups`) |
-| Before a migration | automatically, whenever the server starts on an existing database that is about to be upgraded: `pre-migration-v<old version>-…db` | same folder |
-| On demand | `npm run db:backup`, safe while the server runs | same folder |
+Uploaded documents (a driver's licence, RC and insurance) are files, not rows, so they need their own home. By default they go in a folder (`data/uploads`), which Render's free plan wipes on every restart: fine for the demo, wrong for real drivers. For a real deployment keep them in Supabase Storage:
 
-Two limits to know: a backup on the same disk does not survive losing that disk (point `BACKUP_DIR` at a different volume, or copy the folder off the machine), and uploaded documents (`data/uploads`) are not in the database backups. On Render's free plan the disk is wiped on every restart, so there is nothing to restore; this is for a host with a persistent disk, or for the Postgres move.
+1. In Supabase, **Project Settings → API Keys**, copy the **secret** key. It can read and write everything in the project, so it goes only into Render's Environment tab (and your own `backend/.env` if you want to try it locally). Never put it in the web app, git or chat.
+2. In Render's Environment tab set `DOCUMENT_STORAGE=supabase` and `SUPABASE_SECRET_KEY=<that key>`. `SUPABASE_URL` is already set for sign-in. The bucket is called `driver-documents` unless you set `SUPABASE_STORAGE_BUCKET`.
+3. That is all: the first upload creates the bucket as **private**, so a file can only be fetched by the server, and the admin site checks the admin's sign-in before serving it. You can see the files under **Storage** in Supabase.
+
+Existing files are not moved. Documents already saved in a folder stay there; switch before real drivers upload, or copy the folder's files into the bucket under the same names. The app starts with a warning in the logs if it is a real (non-demo) deployment still keeping documents in a folder.
+
+## Keeping Supabase awake
+
+A free Supabase project is paused after a week with little database activity, and then nobody can sign in. `.github/workflows/keepalive.yml` calls `/api/v1/health` (which runs a real query) on Tuesdays and Fridays. To switch it on, in the GitHub repository open **Settings → Secrets and variables → Actions → Variables** and add `KEEPALIVE_URL` = your Render address (`https://your-service.onrender.com`, no slash at the end). Until you do it does nothing. If the database is down the run fails and GitHub emails you. GitHub stops scheduled runs after 60 days with no commits to the repository; pressing **Run workflow** on the Actions page starts them again.
 
 ## Real sign-in (Auth0) instead of the demo
 
@@ -102,7 +106,7 @@ Leave `DEMO_MODE` off and set `AUTH0_*` as in [auth0-setup.md](auth0-setup.md). 
 | RideShare Admin (Regular Web) | Allowed Callback URLs | `https://YOUR-HOST/admin/auth/auth0/callback` |
 | RideShare Admin (Regular Web) | Allowed Logout URLs | `https://YOUR-HOST/admin/login` |
 
-Keep a real database somewhere that survives restarts (a Render disk, Fly volume or a managed Postgres, which would be the next step for this project).
+For anything real, set `DATABASE_URL` to a Postgres that survives restarts (Supabase: **Connect → Session pooler**) instead of the throwaway demo database; tables are created on the first start.
 
 ### The public demo with real Auth0 sign-in (what to show in an interview)
 

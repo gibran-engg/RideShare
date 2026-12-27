@@ -57,16 +57,38 @@ const auth0Domain = (env.AUTH0_DOMAIN || "").replace(/^https?:\/\//, "").replace
 // for the real thing: Auth0 sign-in and roles, with the demo's fake data and on-screen SMS codes. If that is
 // asked for but the Auth0 settings are missing, the demo quietly falls back to the test sign-in instead of breaking.
 const demoRealLogin = demoMode && env.DEMO_REAL_LOGIN === "true";
-const auth0Enabled = (!demoMode || demoRealLogin) && Boolean(auth0Domain && env.AUTH0_AUDIENCE && env.AUTH0_APP_CLIENT_ID);
-if (isProduction && !demoMode && !auth0Enabled) {
+// Supabase Auth is an explicit choice (AUTH_PROVIDER=supabase), so adding its settings to .env never changes who signs
+// people in by surprise. It wins over Auth0 when both are configured.
+const supabaseUrl = (env.SUPABASE_URL || "").replace(/\/+$/, "");
+const supabaseKey = env.SUPABASE_PUBLISHABLE_KEY || "";
+const supabaseEnabled = env.AUTH_PROVIDER === "supabase";
+if (supabaseEnabled && !(supabaseUrl && supabaseKey)) {
+    throw new Error("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be set when AUTH_PROVIDER=supabase.");
+}
+// Where driver documents are kept. "disk" (the default) is a folder, "supabase" a private Storage bucket that outlives
+// restarts. Like the sign-in choice it is explicit, so a key lying around in .env never moves files by surprise.
+const documentStorage = env.DOCUMENT_STORAGE === "supabase" ? "supabase" : "disk";
+const supabaseSecretKey = env.SUPABASE_SECRET_KEY || "";
+if (documentStorage === "supabase" && !(supabaseUrl && supabaseSecretKey)) {
+    throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY must be set when DOCUMENT_STORAGE=supabase.");
+}
+if (isProduction && !demoMode && documentStorage === "disk") {
+    console.warn(
+        "Documents are kept in a folder (DOCUMENT_STORAGE=disk). On a host whose disk is wiped on deploy, uploaded licences and IDs will be lost: set DOCUMENT_STORAGE=supabase."
+    );
+}
+const auth0Enabled =
+    !supabaseEnabled && (!demoMode || demoRealLogin) && Boolean(auth0Domain && env.AUTH0_AUDIENCE && env.AUTH0_APP_CLIENT_ID);
+if (isProduction && !demoMode && !auth0Enabled && !supabaseEnabled) {
     throw new Error(
-        "AUTH0_DOMAIN, AUTH0_AUDIENCE and AUTH0_APP_CLIENT_ID must be set in production (or DEMO_MODE=true for a fake-data demo)."
+        "Sign-in is not configured: set AUTH_PROVIDER=supabase with SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, or AUTH0_DOMAIN, AUTH0_AUDIENCE and AUTH0_APP_CLIENT_ID " +
+            "(or DEMO_MODE=true for a fake-data demo)."
     );
 }
 
 // The dev provider stands in for Auth0 only while Auth0 isn't configured, so the API trusts exactly one issuer.
 // In production it is only allowed in demo mode.
-const mockOAuthEnabled = (!isProduction || demoMode) && !auth0Enabled && env.MOCK_OAUTH_ENABLED !== "false";
+const mockOAuthEnabled = (!isProduction || demoMode) && !auth0Enabled && !supabaseEnabled && env.MOCK_OAUTH_ENABLED !== "false";
 
 // One public address (PUBLIC_URL, or the one Render provides) puts everything behind a single host:
 // the web app and API at the root, the admin site at /admin and the dev sign-in at /oauth.
@@ -77,6 +99,7 @@ const webUrl = (env.WEB_URL || publicUrl || `http://localhost:${ports.web}`).rep
 const mockOAuthUrl = env.MOCK_OAUTH_URL || (publicUrl ? `${publicUrl}/oauth` : `http://${devHost}:${ports.mockOAuth}`);
 const adminUrl = (env.ADMIN_APP_URL || (publicUrl ? `${publicUrl}/admin` : `http://localhost:${ports.admin}`)).replace(/\/$/, "");
 const auth0Issuer = `https://${auth0Domain}/`;
+const supabaseIssuer = `${supabaseUrl}/auth/v1`;
 
 const maptilerKey = env.MAPTILER_KEY || "";
 const mapStyle = env.MAPTILER_STYLE || "dataviz-dark";
@@ -88,12 +111,18 @@ const config = {
     isProduction,
     demoMode,
     /**
+     * Whether onboarding texts a code to the phone. With Supabase the email address is already confirmed by a code at
+     * sign-up, so the phone number is collected but not verified (REQUIRE_PHONE_VERIFICATION=true brings the step back,
+     * once a real SMS provider exists). Auth0 and the dev sign-in keep the SMS step as before.
+     */
+    phoneVerification: env.REQUIRE_PHONE_VERIFICATION ? env.REQUIRE_PHONE_VERIFICATION === "true" : !supabaseEnabled,
+    /**
      * Demo with real Auth0 sign-in (DEMO_REAL_LOGIN). The seeded rider and driver can be given the emails of
      * accounts in the Auth0 tenant, so signing in there lands in a ready account (a verified email links them).
      * `hint` is free text for the welcome page, e.g. the demo logins; it lives in the host's settings, not in git.
      */
     demo: {
-        realLogin: auth0Enabled && demoRealLogin,
+        realLogin: demoMode && (supabaseEnabled || (auth0Enabled && demoRealLogin)),
         riderEmail: (env.DEMO_RIDER_EMAIL || "rider@example.test").trim().toLowerCase(),
         driverEmail: (env.DEMO_DRIVER_EMAIL || "driver@example.test").trim().toLowerCase(),
         hint: (env.DEMO_ACCOUNT_HINT || "").trim().slice(0, 400) || null
@@ -118,16 +147,29 @@ const config = {
     },
     /** Requests per minute one IP may make to the API (tests raise it). */
     rateLimitPerMinute: Number(env.RATE_LIMIT_PER_MINUTE) || 600,
-    databasePath: path.resolve(ROOT_DIR, env.DATABASE_PATH || "data/rideshare.db"),
-    uploadDir: path.resolve(ROOT_DIR, env.UPLOAD_DIR || "data/uploads"),
     /**
-     * Database backups: a consistent copy every `everyHours` (0 = never; on by default in production), the newest
-     * `keep` kept. Point BACKUP_DIR at a different disk, or copy it off the machine, to survive losing this one.
+     * The database. With DATABASE_URL set (Supabase's Session pooler address, or any Postgres) the app talks to that
+     * server. Without it, it runs PGlite, a real Postgres inside this process, keeping its files in DATABASE_PATH (a
+     * folder; ":memory:" keeps nothing). That is what local development, the tests and the demo use: no server to install.
      */
-    backup: {
-        dir: path.resolve(ROOT_DIR, env.BACKUP_DIR || "data/backups"),
-        everyHours: env.BACKUP_EVERY_HOURS !== undefined ? Number(env.BACKUP_EVERY_HOURS) || 0 : isProduction ? 24 : 0,
-        keep: Number(env.BACKUP_KEEP) || 7
+    database: {
+        url: (env.DATABASE_URL || "").trim(),
+        path: env.DATABASE_PATH === ":memory:" ? ":memory:" : path.resolve(ROOT_DIR, env.DATABASE_PATH || "data/pglite"),
+        poolSize: Number(env.DATABASE_POOL_SIZE) || 10,
+        /** Optional: keep every table in this schema instead of `public` (for trying the app on a shared database without touching it). */
+        schema: /^[a-z_][a-z0-9_]{0,40}$/.test(env.DATABASE_SCHEMA || "") ? (env.DATABASE_SCHEMA as string) : "",
+        /** Remote servers are reached over TLS; set DATABASE_SSL_VERIFY=true to also check the server's certificate chain. */
+        sslVerify: env.DATABASE_SSL_VERIFY === "true"
+    },
+    uploadDir: path.resolve(ROOT_DIR, env.UPLOAD_DIR || "data/uploads"),
+    documents: {
+        provider: documentStorage as "disk" | "supabase",
+        supabase: { url: supabaseUrl, secretKey: supabaseSecretKey, bucket: env.SUPABASE_STORAGE_BUCKET || "driver-documents" },
+        /** Photos are shrunk before they are stored: the longest side in pixels and the WebP quality (lower is smaller). */
+        images: {
+            maxEdge: Math.min(4000, Math.max(300, Number(env.DOCUMENT_IMAGE_MAX_EDGE) || 1400)),
+            quality: Math.min(100, Math.max(1, Number(env.DOCUMENT_IMAGE_QUALITY) || 45))
+        }
     },
     /** The built web app (frontend/dist), served by the single-host server. */
     webDist: path.resolve(ROOT_DIR, env.WEB_DIST || "../frontend/dist"),
@@ -137,16 +179,21 @@ const config = {
      * provider in mock-oauth/ when Auth0 isn't configured (never in production).
      */
     identity: {
-        provider: auth0Enabled ? "auth0" : "mock",
-        issuer: auth0Enabled ? auth0Issuer : mockOAuthUrl,
-        jwksUri: auth0Enabled ? `${auth0Issuer}.well-known/jwks.json` : `${mockOAuthUrl}/jwks`,
-        userinfoUrl: auth0Enabled ? `${auth0Issuer}userinfo` : `${mockOAuthUrl}/userinfo`,
-        // The Auth0 API identifier; access tokens must be issued for it (the JWT "aud" claim).
-        audience: env.AUTH0_AUDIENCE || "https://api.rideshare.local",
-        // The Native application the web app signs in with.
-        appClientId: auth0Enabled ? env.AUTH0_APP_CLIENT_ID! : "rideshare-app",
-        // Custom claim the Auth0 Post-Login Action fills with the user's roles (admin, rider, driver).
-        rolesClaim: env.AUTH0_ROLES_CLAIM || "https://rideshare.app/roles"
+        provider: (supabaseEnabled ? "supabase" : auth0Enabled ? "auth0" : "mock") as "supabase" | "auth0" | "mock",
+        issuer: supabaseEnabled ? supabaseIssuer : auth0Enabled ? auth0Issuer : mockOAuthUrl,
+        jwksUri: supabaseEnabled
+            ? `${supabaseIssuer}/.well-known/jwks.json`
+            : auth0Enabled
+              ? `${auth0Issuer}.well-known/jwks.json`
+              : `${mockOAuthUrl}/jwks`,
+        userinfoUrl: supabaseEnabled ? `${supabaseIssuer}/user` : auth0Enabled ? `${auth0Issuer}userinfo` : `${mockOAuthUrl}/userinfo`,
+        // What access tokens must be issued for (the JWT "aud" claim): Supabase always uses "authenticated"; Auth0 has our API identifier.
+        audience: supabaseEnabled ? "authenticated" : env.AUTH0_AUDIENCE || "https://api.rideshare.local",
+        // What the web app signs in with: for Supabase this is the publishable key (public by design).
+        appClientId: supabaseEnabled ? supabaseKey : auth0Enabled ? env.AUTH0_APP_CLIENT_ID! : "rideshare-app",
+        // Where the roles (admin, rider, driver) are in the token. Auth0: a custom claim an Action fills.
+        // Supabase: "app_metadata.roles", which only the dashboard or a server can set, never the user.
+        rolesClaim: supabaseEnabled ? "app_metadata.roles" : env.AUTH0_ROLES_CLAIM || "https://rideshare.app/roles"
     },
     oauth: {
         auth0: {

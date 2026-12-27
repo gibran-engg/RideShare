@@ -34,17 +34,8 @@ export async function idempotent(req: Request, res: Response, next: NextFunction
     // (a server error), this one gets its turn.
     for (let waiting = running.get(slot); waiting; waiting = running.get(slot)) await waiting;
 
-    const stored = idempotency.find(userId, key);
-    if (stored) {
-        if (stored.route !== route || stored.request_hash !== requestHash) {
-            return next(new AppError("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request."));
-        }
-        res.setHeader("Idempotent-Replayed", "true");
-        res.status(stored.status_code).type("application/json").send(stored.response_body);
-        return;
-    }
-
-    // Claim the key until this request's response has been sent (or the connection dropped).
+    // Claim the key until this request's response has been sent (or the connection dropped). This happens before any
+    // await: with a real database server the lookup below takes a moment, and a twin arriving in that gap must find the claim.
     let release!: () => void;
     running.set(
         slot,
@@ -59,18 +50,32 @@ export async function idempotent(req: Request, res: Response, next: NextFunction
     res.once("finish", done);
     res.once("close", done);
 
+    let stored;
+    try {
+        stored = await idempotency.find(userId, key);
+    } catch (err) {
+        done();
+        return next(err);
+    }
+    if (stored) {
+        if (stored.route !== route || stored.request_hash !== requestHash) {
+            return next(new AppError("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request."));
+        }
+        res.setHeader("Idempotent-Replayed", "true");
+        res.status(stored.status_code).type("application/json").send(stored.response_body);
+        return;
+    }
+
     // Capture the response; only definitive outcomes (not server errors) are remembered.
     const json = res.json.bind(res);
     res.json = (body: unknown) => {
-        if (res.statusCode < 500) {
-            idempotency.save(userId, key, {
-                route,
-                request_hash: requestHash,
-                status_code: res.statusCode,
-                response_body: JSON.stringify(body)
-            });
-        }
-        return json(body);
+        if (res.statusCode >= 500) return json(body);
+        // Stored before the answer goes out, so a retry that arrives right after always finds it.
+        void idempotency
+            .save(userId, key, { route, request_hash: requestHash, status_code: res.statusCode, response_body: JSON.stringify(body) })
+            .catch((err) => console.error("Could not store the idempotent response:", (err as Error).message))
+            .then(() => json(body));
+        return res;
     };
     next();
 }

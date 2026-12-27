@@ -12,13 +12,13 @@ import { toDriver } from "../drivers/schemas.ts";
 import { Me, ProfileBody, toUser } from "./schemas.ts";
 
 /** The signed-in user, plus which onboarding step the app should show. */
-export function me(userId: number, token?: { roles: readonly string[]; expiresAt: number }) {
-    const user = users.getById(userId)!;
-    const next = users.onboardingStep(user);
+export async function me(userId: number, token?: { roles: readonly string[]; expiresAt: number }) {
+    const user = (await users.getById(userId))!;
+    const next = await users.onboardingStep(user);
     return {
         user: toUser(user),
-        driver: user.role === "driver" ? toDriver(drivers.get(user.id)) : null,
-        rating: ratings.summary(user.id),
+        driver: user.role === "driver" ? toDriver(await drivers.get(user.id)) : null,
+        rating: await ratings.summary(user.id),
         next,
         ...(token
             ? {
@@ -28,7 +28,7 @@ export function me(userId: number, token?: { roles: readonly string[]; expiresAt
             : {}),
         // In development and the fake-data demo the OTP SMS isn't really sent, so show it in the app.
         ...((!config.isProduction || config.demoMode) && next === "verify"
-            ? { devSms: sms.latestForUser(user.id, 1)[0]?.message ?? null }
+            ? { devSms: (await sms.latestForUser(user.id, 1))[0]?.message ?? null }
             : {})
     };
 }
@@ -52,7 +52,7 @@ add(
         response: Me,
         errors: [429]
     },
-    ({ user, body }) => me(users.saveProfile(user.id, body).id)
+    async ({ user, body }) => me((await users.saveProfile(user.id, body)).id)
 );
 
 add(
@@ -66,8 +66,8 @@ add(
         response: Me,
         errors: [429]
     },
-    ({ user, body }) => {
-        users.verifyPhone(user, body.code);
+    async ({ user, body }) => {
+        await users.verifyPhone(user, body.code);
         return me(user.id);
     }
 );
@@ -82,8 +82,8 @@ add(
         response: Me,
         errors: [429]
     },
-    ({ user }) => {
-        users.resendCode(user);
+    async ({ user }) => {
+        await users.resendCode(user);
         return me(user.id);
     }
 );
@@ -95,7 +95,7 @@ const toSavedPlace = ({ id, label, name, lat, lng }: z.infer<typeof SavedPlace>)
 
 add(
     { method: "get", path: "/me/places", summary: "My saved places", tags, response: z.object({ places: z.array(SavedPlace) }) },
-    ({ user }) => ({ places: savedPlaces.list(user.id).map(toSavedPlace) })
+    async ({ user }) => ({ places: (await savedPlaces.list(user.id)).map(toSavedPlace) })
 );
 
 add(
@@ -113,7 +113,7 @@ add(
         response: z.object({ place: SavedPlace }),
         errors: [409]
     },
-    ({ user, body }) => ({ place: toSavedPlace(savedPlaces.save(user.id, body)) })
+    async ({ user, body }) => ({ place: toSavedPlace(await savedPlaces.save(user.id, body)) })
 );
 
 add(
@@ -126,8 +126,8 @@ add(
         response: Ok,
         errors: [404]
     },
-    ({ user, params }) => {
-        savedPlaces.remove(user.id, params.id);
+    async ({ user, params }) => {
+        await savedPlaces.remove(user.id, params.id);
         return { ok: true as const };
     }
 );

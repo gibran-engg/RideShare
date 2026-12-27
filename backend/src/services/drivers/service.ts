@@ -20,8 +20,8 @@ function indiaToday(): string {
 type Uploads = { licenseDoc?: string | null; rcDoc?: string | null; insuranceDoc?: string | null };
 
 /** Create or resubmit a driver's licence, vehicle, insurance and documents for verification. */
-export function submit(userId: number, data: DriverSubmission, docs: Uploads): DriverRow {
-    const existing = repo.get(userId);
+export async function submit(userId: number, data: DriverSubmission, docs: Uploads): Promise<DriverRow> {
+    const existing = await repo.get(userId);
     if (existing && existing.verification_status === "approved") {
         throw new AppError("CONFLICT", "Your driver profile is already approved.");
     }
@@ -37,14 +37,14 @@ export function submit(userId: number, data: DriverSubmission, docs: Uploads): D
         throw new AppError("VALIDATION_FAILED", "Please upload your driving licence, vehicle RC and insurance.");
     }
 
-    repo.upsert(userId, data, { licenseDoc, rcDoc, insuranceDoc });
-    audit.log(userId, "driver.submit", "driver", userId);
-    bus.emit("driver.submitted", { userId });
-    return repo.get(userId)!;
+    await repo.upsert(userId, data, { licenseDoc, rcDoc, insuranceDoc });
+    await audit.log(userId, "driver.submit", "driver", userId);
+    await bus.emit("driver.submitted", { userId });
+    return (await repo.get(userId))!;
 }
 
-export function requireApproved(userId: number): DriverRow {
-    const driver = repo.get(userId);
+export async function requireApproved(userId: number): Promise<DriverRow> {
+    const driver = await repo.get(userId);
     if (!driver || driver.verification_status !== "approved") {
         throw new AppError("DRIVER_NOT_APPROVED", "Your driver profile isn't approved yet.");
     }
@@ -68,21 +68,20 @@ function rejectImpossibleJump(driver: DriverRow | null, point: Point): void {
         throw new AppError("VALIDATION_FAILED", "That location doesn't look right. Check your GPS.");
 }
 
-export function setLocation(userId: number, point: Point): void {
-    requireApproved(userId);
+export async function setLocation(userId: number, point: Point): Promise<void> {
+    await requireApproved(userId);
     if (!geo.isPoint(point)) throw new AppError("VALIDATION_FAILED", "Invalid location.");
-    rejectImpossibleJump(repo.get(userId), point);
-    repo.setLocation(userId, point.lat, point.lng);
-    bus.emit("driver.location_updated", { userId });
+    rejectImpossibleJump(await repo.get(userId), point);
+    await repo.setLocation(userId, point.lat, point.lng);
+    await bus.emit("driver.location_updated", { userId });
 }
 
 export const secondsOnlineToday = repo.secondsOnlineToday;
 
 /** Online drivers within `radiusKm` of a point, nearest first: what a rider sees as "cabs nearby". */
-export function onlineNear(point: Point, radiusKm: number): (DriverRow & { distance_km: number })[] {
+export async function onlineNear(point: Point, radiusKm: number): Promise<(DriverRow & { distance_km: number })[]> {
     if (!geo.isPoint(point)) throw new AppError("VALIDATION_FAILED", "Invalid location.");
-    return repo
-        .onlineWithLocation(config.dispatch.driverFreshSeconds)
+    return (await repo.onlineWithLocation(config.dispatch.driverFreshSeconds))
         .map((driver) => ({ ...driver, distance_km: Math.round(geo.haversineKm(point, { lat: driver.lat!, lng: driver.lng! }) * 10) / 10 }))
         .filter((driver) => driver.distance_km <= radiusKm)
         .sort((a, b) => a.distance_km - b.distance_km);
@@ -92,31 +91,31 @@ export function onlineNear(point: Point, radiusKm: number): (DriverRow & { dista
 export const staleOnlineIds = () => repo.staleOnlineIds(config.dispatch.driverFreshSeconds);
 
 /** Takes a driver offline because their app went quiet (not their choice). */
-export function goOfflineStale(userId: number): void {
-    repo.setOnline(userId, false);
-    bus.emit("driver.online_changed", { userId, online: false });
+export async function goOfflineStale(userId: number): Promise<void> {
+    await repo.setOnline(userId, false);
+    await bus.emit("driver.online_changed", { userId, online: false });
 }
 
-export function setOnline(userId: number, online: boolean): DriverRow {
-    const driver = requireApproved(userId);
+export async function setOnline(userId: number, online: boolean): Promise<DriverRow> {
+    const driver = await requireApproved(userId);
     if (online && driver.lat == null) {
         throw new AppError("BAD_REQUEST", "Turn on location so riders can find you before going online.");
     }
-    repo.setOnline(userId, online);
-    if (Boolean(driver.is_online) !== online) bus.emit("driver.online_changed", { userId, online });
-    return repo.get(userId)!;
+    await repo.setOnline(userId, online);
+    if (Boolean(driver.is_online) !== online) await bus.emit("driver.online_changed", { userId, online });
+    return (await repo.get(userId))!;
 }
 
-export function review(driverId: number, adminId: number, decision: VerificationStatus, reason: string | null = null): void {
-    const driver = repo.get(driverId);
+export async function review(driverId: number, adminId: number, decision: VerificationStatus, reason: string | null = null): Promise<void> {
+    const driver = await repo.get(driverId);
     if (!driver) throw new AppError("NOT_FOUND", "Driver not found.");
     if (decision !== "approved" && decision !== "rejected") throw new AppError("BAD_REQUEST", "Unknown decision.");
     if (decision === "rejected" && !reason) throw new AppError("VALIDATION_FAILED", "Please give a reason for rejecting.");
 
     const savedReason = decision === "rejected" ? reason : null;
-    repo.review(driverId, decision, savedReason, adminId);
+    await repo.review(driverId, decision, savedReason, adminId);
 
-    sms.send({
+    await sms.send({
         userId: driverId,
         phone: driver.phone,
         message:
@@ -124,6 +123,6 @@ export function review(driverId: number, adminId: number, decision: Verification
                 ? "Your RideShare driver profile is approved. Go online to start receiving rides!"
                 : `Your RideShare driver profile needs changes: ${reason}`
     });
-    audit.log(adminId, `driver.${decision === "approved" ? "approve" : "reject"}`, "driver", driverId, { reason });
-    bus.emit("driver.reviewed", { userId: driverId, decision, reason: savedReason, actorId: adminId });
+    await audit.log(adminId, `driver.${decision === "approved" ? "approve" : "reject"}`, "driver", driverId, { reason });
+    await bus.emit("driver.reviewed", { userId: driverId, decision, reason: savedReason, actorId: adminId });
 }

@@ -20,8 +20,8 @@ export interface RatingInput {
     comment?: string | null;
 }
 
-export function rate(rideId: number, userId: number, input: RatingInput): RatingRow {
-    const ride = rides.getForParticipant(rideId, userId);
+export async function rate(rideId: number, userId: number, input: RatingInput): Promise<RatingRow> {
+    const ride = await rides.getForParticipant(rideId, userId);
     if (ride.status !== "completed" || !ride.driver_id)
         throw new AppError("RIDE_STATE_CONFLICT", "You can rate a ride once it's completed.");
 
@@ -36,9 +36,9 @@ export function rate(rideId: number, userId: number, input: RatingInput): Rating
             .slice(0, 300) || null;
     const rateeId = isRider ? ride.driver_id : ride.rider_id;
 
-    if (!repo.insert({ rideId, raterId: userId, rateeId, stars, tags, comment })) {
+    if (!(await repo.insert({ rideId, raterId: userId, rateeId, stars, tags, comment }))) {
         throw new AppError("CONFLICT", "You've already rated this ride.");
     }
-    bus.emit("ride.rated", { rideId, riderId: ride.rider_id, driverId: ride.driver_id, actorId: userId, stars, rateeId });
-    return repo.byRater(rideId, userId)!;
+    await bus.emit("ride.rated", { rideId, riderId: ride.rider_id, driverId: ride.driver_id, actorId: userId, stars, rateeId });
+    return (await repo.byRater(rideId, userId))!;
 }

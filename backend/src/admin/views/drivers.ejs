@@ -15,13 +15,20 @@
     <% } else { %>
     <div class="table-wrap">
     <table>
-        <thead><tr><th>Driver</th><th>Vehicle</th><th>Licence</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Driver</th><th>Vehicle</th><th>Licence</th><th>Auto-checks</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
         <tbody>
         <% for (const driver of drivers) { %>
         <tr>
             <td><a href="<%= base %>/drivers/<%= driver.user_id %>"><%= driver.name %></a><br><span class="muted small"><%= driver.phone %></span></td>
             <td><%= h.vehicleLabel(driver.vehicle_type) %> · <%= driver.vehicle_make %> <%= driver.vehicle_model %><br><span class="mono small"><%= driver.vehicle_plate %></span></td>
             <td class="mono small"><%= driver.license_number %></td>
+            <td>
+                <% const c = checks.get(driver.user_id); %>
+                <% if (!c) { %><span class="muted small">none</span>
+                <% } else if (c.flagged) { %><span class="badge badge-rejected"><%= c.flagged %> flagged</span>
+                <% } else if (c.matched === 3) { %><span class="badge badge-approved">all matched</span>
+                <% } else { %><span class="badge badge-pending"><%= c.matched %> of 3 matched</span><% } %>
+            </td>
             <td class="muted small"><%= h.dateTime(driver.submitted_at) %></td>
             <td>
                 <span class="badge badge-<%= driver.verification_status %>"><%= driver.verification_status %></span>

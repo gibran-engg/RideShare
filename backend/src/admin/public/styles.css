@@ -337,7 +337,7 @@ p { margin: 0 0 1em; }
 label { display: grid; gap: 6px; align-content: start; font-weight: 600; font-size: 0.9rem; }
 .hint { font-weight: 400; color: var(--muted); font-size: 0.82rem; }
 
-input[type=text], input[type=tel], input[type=email], input[type=search], input[type=file], select, textarea {
+input[type=text], input[type=tel], input[type=email], input[type=password], input[type=search], input[type=file], select, textarea {
     width: 100%;
     padding: 10px 12px;
     border-radius: var(--radius-sm);

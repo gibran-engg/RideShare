@@ -1,3 +1,4 @@
+import config from "../../../config.ts";
 import { z } from "zod";
 import { AppError } from "../../../shared/errors.ts";
 import * as drivers from "../../../services/drivers/service.ts";
@@ -11,7 +12,8 @@ import { LatLng, Ok } from "../../core/schemas.ts";
 import { Ride, toRide } from "../rides/schemas.ts";
 import { me } from "../users/router.ts";
 import { Me } from "../users/schemas.ts";
-import { parseUpload, saveDocument } from "./documents.ts";
+import * as documentService from "../../../services/documents/service.ts";
+import { parseUpload, validateUpload } from "./documents.ts";
 import { Driver, DriverBody, Earnings, toDriver } from "./schemas.ts";
 
 const { router, add } = createModule();
@@ -29,17 +31,29 @@ add(
         body: DriverBody,
         response: Me
     },
-    ({ user, body }, req) => {
+    async ({ user, body }, req) => {
         if (user.role !== "driver") throw new AppError("BAD_REQUEST", "Only drivers add a vehicle.");
-        if (!user.phone_verified) throw new AppError("BAD_REQUEST", "Verify your phone number first.");
+        if (config.phoneVerification && !user.phone_verified) throw new AppError("BAD_REQUEST", "Verify your phone number first.");
         const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
         const { licenseDoc: _l, rcDoc: _r, insuranceDoc: _i, ...data } = body;
-        drivers.submit(user.id, data, {
-            licenseDoc: saveDocument(files.licenseDoc?.[0], "The licence photo"),
-            rcDoc: saveDocument(files.rcDoc?.[0], "The RC photo"),
-            insuranceDoc: saveDocument(files.insuranceDoc?.[0], "The insurance certificate")
-        });
-        users.completeOnboarding(user.id);
+        // Every file is confirmed to be a real JPG, PNG or PDF before any is shrunk, checked or stored.
+        const uploads = {
+            license: validateUpload(files.licenseDoc?.[0], "The licence photo"),
+            rc: validateUpload(files.rcDoc?.[0], "The RC photo"),
+            insurance: validateUpload(files.insuranceDoc?.[0], "The insurance certificate")
+        };
+        const claims = {
+            driverName: user.name ?? "",
+            licenseNumber: data.licenseNumber,
+            licenseExpiry: data.licenseExpiry,
+            vehiclePlate: data.vehiclePlate,
+            insuranceExpiry: data.insuranceExpiry
+        };
+        const processed = await documentService.intake.process(user.id, uploads, claims);
+        const nameOf = (kind: "license" | "rc" | "insurance") => processed.find((p) => p.kind === kind)?.docName ?? null;
+        await drivers.submit(user.id, data, { licenseDoc: nameOf("license"), rcDoc: nameOf("rc"), insuranceDoc: nameOf("insurance") });
+        await documentService.record(user.id, processed);
+        await users.completeOnboarding(user.id);
         return me(user.id);
     }
 );
@@ -53,7 +67,9 @@ add(
         before: [driverOnly],
         response: z.object({ rides: z.array(Ride) })
     },
-    ({ user }) => ({ rides: rides.openRequestsFor(drivers.get(user.id)).map((ride) => toRide(ride, user.id)) })
+    async ({ user }) => ({
+        rides: await Promise.all((await rides.openRequestsFor(await drivers.get(user.id))).map((ride) => toRide(ride, user.id)))
+    })
 );
 
 add(
@@ -66,8 +82,8 @@ add(
         body: LatLng,
         response: Ok
     },
-    ({ user, body }) => {
-        drivers.setLocation(user.id, body);
+    async ({ user, body }) => {
+        await drivers.setLocation(user.id, body);
         return { ok: true };
     }
 );
@@ -83,10 +99,10 @@ add(
         response: z.object({ driver: Driver }),
         errors: [409]
     },
-    ({ user, body }) => {
-        if (!body.online && rides.activeForDriver(user.id))
+    async ({ user, body }) => {
+        if (!body.online && (await rides.activeForDriver(user.id)))
             throw new AppError("CONFLICT", "Finish your current ride before going offline.");
-        return { driver: toDriver(drivers.setOnline(user.id, body.online)) };
+        return { driver: toDriver(await drivers.setOnline(user.id, body.online)) };
     }
 );
 
@@ -103,10 +119,10 @@ add(
             rating: z.object({ average: z.number().nullable(), count: z.number() })
         })
     },
-    ({ user }) => ({
-        earnings: rides.earnings(user.id),
-        hoursOnlineToday: Math.round(drivers.secondsOnlineToday(user.id) / 360) / 10,
-        rating: ratings.summary(user.id)
+    async ({ user }) => ({
+        earnings: await rides.earnings(user.id),
+        hoursOnlineToday: Math.round((await drivers.secondsOnlineToday(user.id)) / 360) / 10,
+        rating: await ratings.summary(user.id)
     })
 );
 

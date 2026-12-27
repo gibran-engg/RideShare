@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { pgFromTemplate } from "../helpers/pg.ts";
 
 /**
  * The single-host server (src/server.ts), the way it runs when deployed: production mode, demo mode,
@@ -34,10 +35,16 @@ test.before(async () => {
             PORT: String(PORT),
             SESSION_SECRET: "test-secret",
             PAYMENT_WEBHOOK_SECRET: "test-webhook-secret",
-            DATABASE_PATH: path.join(dir, "host.db"),
+            DATABASE_URL: "",
+            DATABASE_PATH: pgFromTemplate(path.join(dir, "pg")),
             UPLOAD_DIR: path.join(dir, "uploads"),
             WEB_DIST: dist,
             // Demo mode uses the test sign-in even though .env has Auth0 settings (it must ignore them).
+            AUTH_PROVIDER: "",
+            SUPABASE_URL: "",
+            SUPABASE_PUBLISHABLE_KEY: "",
+            DOCUMENT_STORAGE: "",
+            SUPABASE_SECRET_KEY: "",
             API_PORT: "",
             ADMIN_APP_URL: "",
             MOCK_OAUTH_URL: "",
@@ -49,7 +56,7 @@ test.before(async () => {
     child.stdout!.on("data", (chunk) => (output += chunk));
     child.stderr!.on("data", (chunk) => (output += chunk));
 
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < 600; attempt++) {
         if (child.exitCode !== null) throw new Error(`Server exited early:\n${output}`);
         try {
             if ((await fetch(`${ORIGIN}/api/v1/health`)).ok) return;

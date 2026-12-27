@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import config from "../../config.ts";
 import * as db from "../../db/index.ts";
 import * as metrics from "../../shared/metrics.ts";
@@ -26,19 +25,20 @@ export interface ApiStatus {
 const KEY = "api";
 let lastSweep: SweepSummary | null = null;
 
-export function publish(sweep?: Omit<SweepSummary, "at">): void {
+export async function publish(sweep?: Omit<SweepSummary, "at">): Promise<void> {
     if (sweep) lastSweep = { at: Date.now(), ...sweep };
     const status: ApiStatus = { pid: process.pid, publishedAt: Date.now(), lastSweep, metrics: metrics.snapshot() };
-    db.get()
-        .prepare(
-            `INSERT INTO system_status (key, value, updated_at) VALUES (?, ?, ?)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-        )
-        .run(KEY, JSON.stringify(status), status.publishedAt);
+    await db.run(
+        `INSERT INTO system_status (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        KEY,
+        JSON.stringify(status),
+        status.publishedAt
+    );
 }
 
-export function read(): ApiStatus | null {
-    const row = db.get().prepare("SELECT value FROM system_status WHERE key = ?").get(KEY) as { value: string } | undefined;
+export async function read(): Promise<ApiStatus | null> {
+    const row = await db.one<{ value: string }>("SELECT value FROM system_status WHERE key = ?", KEY);
     return row ? (JSON.parse(row.value) as ApiStatus) : null;
 }
 
@@ -57,27 +57,13 @@ export interface Readiness {
  * Ready means: the database answers, and the background sweeper (which expires stuck requests and
  * frees rides from vanished drivers) has run recently. Liveness (/health) only says the process is up.
  */
-export function readiness(now = Date.now()): Readiness {
+export async function readiness(now = Date.now()): Promise<Readiness> {
     try {
-        db.get().prepare("SELECT 1").get();
+        await db.one("SELECT 1");
     } catch {
         return { ready: false, database: "unavailable", sweeper: "unknown" };
     }
-    const status = read();
+    const status = await read();
     const sweeper = !status ? "unknown" : now - status.publishedAt <= staleAfterMs() ? "ok" : "stale";
     return { ready: sweeper === "ok", database: "ok", sweeper };
-}
-
-/** Size of the database file (and its write-ahead log) in bytes, for the dashboard. */
-export function databaseBytes(): number | null {
-    if (config.databasePath === ":memory:") return null;
-    let total = 0;
-    for (const file of [config.databasePath, `${config.databasePath}-wal`]) {
-        try {
-            total += fs.statSync(file).size;
-        } catch {
-            // No such file (yet).
-        }
-    }
-    return total;
 }

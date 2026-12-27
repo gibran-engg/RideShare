@@ -7,13 +7,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Callback = (err?: unknown, value?: SessionData | null) => void;
 
-/** express-session store backed by the shared SQLite database. */
-class SqliteStore extends session.Store {
+/** express-session store backed by the shared database. */
+class DatabaseStore extends session.Store {
     private pruneTimer: NodeJS.Timeout;
 
     constructor() {
         super();
-        this.pruneTimer = setInterval(() => this.prune(), 15 * 60 * 1000);
+        this.pruneTimer = setInterval(() => void this.prune(), 15 * 60 * 1000);
         this.pruneTimer.unref();
     }
 
@@ -23,51 +23,42 @@ class SqliteStore extends session.Store {
     }
 
     override get(sid: string, callback: Callback): void {
-        try {
-            const row = db.get().prepare("SELECT sess, expires FROM sessions WHERE sid = ?").get(sid) as
-                { sess: string; expires: number } | undefined;
-            if (!row || row.expires < Date.now()) return callback(null, null);
-            callback(null, JSON.parse(row.sess) as SessionData);
-        } catch (err) {
-            callback(err);
-        }
+        db.one<{ sess: string; expires: number }>("SELECT sess, expires FROM sessions WHERE sid = ?", sid).then(
+            (row) => callback(null, !row || row.expires < Date.now() ? null : (JSON.parse(row.sess) as SessionData)),
+            (err) => callback(err)
+        );
     }
 
     override set(sid: string, sess: SessionData, callback: (err?: unknown) => void = () => {}): void {
-        try {
-            db.get()
-                .prepare(
-                    `INSERT INTO sessions (sid, sess, expires) VALUES (?, ?, ?)
-                     ON CONFLICT(sid) DO UPDATE SET sess = excluded.sess, expires = excluded.expires`
-                )
-                .run(sid, JSON.stringify(sess), this.expiry(sess));
-            callback(null);
-        } catch (err) {
-            callback(err);
-        }
+        db.run(
+            `INSERT INTO sessions (sid, sess, expires) VALUES (?, ?, ?)
+             ON CONFLICT(sid) DO UPDATE SET sess = excluded.sess, expires = excluded.expires`,
+            sid,
+            JSON.stringify(sess),
+            this.expiry(sess)
+        ).then(
+            () => callback(null),
+            (err) => callback(err)
+        );
     }
 
     override touch(sid: string, sess: SessionData, callback: (err?: unknown) => void = () => {}): void {
-        try {
-            db.get().prepare("UPDATE sessions SET expires = ? WHERE sid = ?").run(this.expiry(sess), sid);
-            callback(null);
-        } catch (err) {
-            callback(err);
-        }
+        db.run("UPDATE sessions SET expires = ? WHERE sid = ?", this.expiry(sess), sid).then(
+            () => callback(null),
+            (err) => callback(err)
+        );
     }
 
     override destroy(sid: string, callback: (err?: unknown) => void = () => {}): void {
-        try {
-            db.get().prepare("DELETE FROM sessions WHERE sid = ?").run(sid);
-            callback(null);
-        } catch (err) {
-            callback(err);
-        }
+        db.run("DELETE FROM sessions WHERE sid = ?", sid).then(
+            () => callback(null),
+            (err) => callback(err)
+        );
     }
 
-    prune(): void {
+    async prune(): Promise<void> {
         try {
-            db.get().prepare("DELETE FROM sessions WHERE expires < ?").run(Date.now());
+            await db.run("DELETE FROM sessions WHERE expires < ?", Date.now());
         } catch (err) {
             console.error("Session prune failed:", (err as Error).message);
         }
@@ -82,7 +73,7 @@ export function sessionMiddleware(cookieName: string) {
     return session({
         name: cookieName,
         secret: config.sessionSecret,
-        store: new SqliteStore(),
+        store: new DatabaseStore(),
         resave: false,
         saveUninitialized: false,
         rolling: true,

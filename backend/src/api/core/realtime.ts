@@ -21,6 +21,8 @@ interface Client {
     last: string;
     /** When the JWT the socket signed in with expires. */
     expiresAt: number;
+    /** A check is in flight; the next one waits (a slow database must not pile them up). */
+    checking?: boolean;
 }
 
 /**
@@ -37,25 +39,29 @@ export function attach(server: Server): WebSocketServer {
     const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4 * 1024 });
     const clients = new Set<Client>();
 
-    function check(client: Client): void {
+    async function check(client: Client): Promise<void> {
+        if (client.checking) return;
+        client.checking = true;
         try {
             if (client.expiresAt <= Date.now()) {
                 client.socket.close(4001, "token expired");
                 return;
             }
-            const current = users.getById(client.userId);
+            const current = await users.getById(client.userId);
             if (!current || current.status !== "active") {
                 client.socket.send(JSON.stringify({ type: "signed-out" }));
                 client.socket.close(4003, "signed out");
                 return;
             }
-            const fingerprint = rides.fingerprint(client.userId);
+            const fingerprint = await rides.fingerprint(client.userId);
             if (fingerprint !== client.last) {
                 client.last = fingerprint;
                 client.socket.send(JSON.stringify({ type: "refresh" }));
             }
         } catch (err) {
             console.error("Live update check failed:", (err as Error).message);
+        } finally {
+            client.checking = false;
         }
     }
 
@@ -64,12 +70,12 @@ export function attach(server: Server): WebSocketServer {
         if (pending || clients.size === 0) return;
         pending = setTimeout(() => {
             pending = null;
-            for (const client of clients) check(client);
+            for (const client of clients) void check(client);
         }, EVENT_DEBOUNCE_MS);
     });
 
     const fallback = setInterval(() => {
-        for (const client of clients) check(client);
+        for (const client of clients) void check(client);
     }, FALLBACK_CHECK_MS);
     fallback.unref();
 
@@ -104,7 +110,9 @@ export function attach(server: Server): WebSocketServer {
             if (socket.readyState !== socket.OPEN) return;
 
             clearTimeout(authTimer);
-            client = { socket, userId: user.id, last: rides.fingerprint(user.id), expiresAt: access.expiresAt };
+            const first = await rides.fingerprint(user.id);
+            if (socket.readyState !== socket.OPEN) return;
+            client = { socket, userId: user.id, last: first, expiresAt: access.expiresAt };
             clients.add(client);
             metrics.setGauge("wsClients", clients.size);
             socket.send(JSON.stringify({ type: "ready" }));

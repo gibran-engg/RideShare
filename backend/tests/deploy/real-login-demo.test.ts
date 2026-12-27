@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { DatabaseSync } from "node:sqlite";
+import { pgFromTemplate, queryFolder } from "../helpers/pg.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -42,7 +42,7 @@ async function boot(
     const dist = path.join(dir, "dist");
     fs.mkdirSync(dist, { recursive: true });
     fs.writeFileSync(path.join(dist, "index.html"), '<!doctype html><title>RideShare</title><div id="root"></div>');
-    const db = path.join(dir, "real.db");
+    const db = path.join(dir, "pg");
     let output = "";
     const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/server.ts"], {
         cwd: path.join(import.meta.dirname, "..", ".."),
@@ -54,11 +54,16 @@ async function boot(
             PORT: String(port),
             SESSION_SECRET: "test-secret",
             PAYMENT_WEBHOOK_SECRET: "test-webhook-secret",
-            DATABASE_PATH: db,
+            DATABASE_URL: "",
+            DATABASE_PATH: pgFromTemplate(db),
             UPLOAD_DIR: path.join(dir, "uploads"),
-            BACKUP_DIR: path.join(dir, "backups"),
             WEB_DIST: dist,
             // Start from a clean slate whatever is in the developer's own .env.
+            AUTH_PROVIDER: "",
+            SUPABASE_URL: "",
+            SUPABASE_PUBLISHABLE_KEY: "",
+            DOCUMENT_STORAGE: "",
+            SUPABASE_SECRET_KEY: "",
             AUTH0_DOMAIN: "",
             AUTH0_AUDIENCE: "",
             AUTH0_APP_CLIENT_ID: "",
@@ -80,7 +85,7 @@ async function boot(
     children.push(child);
     child.stdout!.on("data", (chunk) => (output += chunk));
     child.stderr!.on("data", (chunk) => (output += chunk));
-    for (let attempt = 0; attempt < 150; attempt++) {
+    for (let attempt = 0; attempt < 600; attempt++) {
         if (child.exitCode !== null) throw new Error(`Server exited early:\n${output}`);
         try {
             if ((await fetch(`${origin}/api/v1/health`)).ok) return { origin, dir, db, child };
@@ -141,32 +146,26 @@ test("the seeded demo rider and driver can take the emails of the Auth0 demo acc
         DEMO_RIDER_EMAIL: "Rider@RideShare.test",
         DEMO_DRIVER_EMAIL: "driver@rideshare.test"
     });
-    const conn = new DatabaseSync(server.db, { readOnly: true });
-    try {
-        const emails = (conn.prepare("SELECT email FROM users ORDER BY id").all() as { email: string }[]).map((row) => row.email);
-        assert.ok(emails.includes("rider@rideshare.test"), `emails: ${emails}`);
-        assert.ok(emails.includes("driver@rideshare.test"));
-        assert.ok(!emails.includes("rider@example.test") && !emails.includes("driver@example.test"));
-        // Signing in as them lands in a populated account: past rides, an approved driver.
-        const rides = (conn.prepare("SELECT COUNT(*) AS n FROM rides").get() as { n: number }).n;
-        assert.ok(rides > 0, "demo rides were seeded for them");
-        const approved = conn
-            .prepare(
-                "SELECT d.verification_status AS s FROM drivers d JOIN users u ON u.id = d.user_id WHERE u.email = 'driver@rideshare.test'"
-            )
-            .get() as { s: string };
-        assert.equal(approved.s, "approved");
-    } finally {
-        conn.close();
-    }
+    // The database belongs to one process at a time: stop the server, then look inside.
+    await stop(server.child);
+    const emails = queryFolder(server.db, "SELECT email FROM users ORDER BY id").map((row) => String(row.email));
+    assert.ok(emails.includes("rider@rideshare.test"), `emails: ${emails}`);
+    assert.ok(emails.includes("driver@rideshare.test"));
+    assert.ok(!emails.includes("rider@example.test") && !emails.includes("driver@example.test"));
+    // Signing in as them lands in a populated account: past rides, an approved driver.
+    const rides = Number(queryFolder(server.db, "SELECT COUNT(*) AS n FROM rides")[0]!.n);
+    assert.ok(rides > 0, "demo rides were seeded for them");
+    const approved = queryFolder(
+        server.db,
+        "SELECT d.verification_status AS s FROM drivers d JOIN users u ON u.id = d.user_id WHERE u.email = 'driver@rideshare.test'"
+    )[0]!;
+    assert.equal(approved.s, "approved");
 });
 
 test("people who signed up through Auth0 don't stop the demo from restarting", async () => {
     const first = await boot(4717, { ...AUTH0, DEMO_REAL_LOGIN: "true" });
     await stop(first.child);
-    const conn = new DatabaseSync(first.db);
-    conn.exec("INSERT INTO users (email, name, role) VALUES ('interviewer@gmail.com', 'An Interviewer', 'rider')");
-    conn.close();
+    queryFolder(first.db, "INSERT INTO users (email, name, role) VALUES ('interviewer@gmail.com', 'An Interviewer', 'rider')");
 
     // Same database, now holding a real sign-up: it must come back up (the test sign-in guard doesn't apply here).
     const again = await boot(4718, { ...AUTH0, DEMO_REAL_LOGIN: "true" }, { dir: first.dir });

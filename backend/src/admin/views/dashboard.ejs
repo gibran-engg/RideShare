@@ -24,9 +24,7 @@
         </span>
     </div>
     <p class="muted small">
-        Backups:
-        <% if (health.backups.newest) { %>newest <%= h.duration(Math.round((health.now - health.backups.newest.modifiedAt) / 1000)) %> ago (<%= h.bytes(health.backups.newest.bytes) %>), <%= health.backups.count %> kept<% } else { %>none yet<% } %>
-        · <%= health.backups.enabled ? "every " + health.backups.everyHours + " h" : "scheduled backups are off (set BACKUP_EVERY_HOURS)" %>
+        Database: <%= health.engine === "postgres" ? "a Postgres server (backups are kept by the database host, e.g. Supabase)" : "local development database (PGlite, no backups)" %>
     </p>
     <% if (health.api) { const m = health.api.metrics, sw = health.api.lastSweep; %>
     <div class="stats">

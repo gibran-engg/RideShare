@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { pgFromTemplate } from "../helpers/pg.ts";
 import { smoke } from "../../scripts/smoke.ts";
 
 /**
@@ -36,10 +37,15 @@ async function boot(port: number, { withWebApp }: { withWebApp: boolean }): Prom
             PORT: String(port),
             SESSION_SECRET: "test-secret",
             PAYMENT_WEBHOOK_SECRET: "test-webhook-secret",
-            DATABASE_PATH: path.join(dir, "smoke.db"),
+            DATABASE_URL: "",
+            DATABASE_PATH: pgFromTemplate(path.join(dir, "pg")),
             UPLOAD_DIR: path.join(dir, "uploads"),
-            BACKUP_DIR: path.join(dir, "backups"),
             WEB_DIST: dist,
+            AUTH_PROVIDER: "",
+            SUPABASE_URL: "",
+            SUPABASE_PUBLISHABLE_KEY: "",
+            DOCUMENT_STORAGE: "",
+            SUPABASE_SECRET_KEY: "",
             AUTH0_DOMAIN: "",
             AUTH0_AUDIENCE: "",
             AUTH0_APP_CLIENT_ID: "",
@@ -56,7 +62,7 @@ async function boot(port: number, { withWebApp }: { withWebApp: boolean }): Prom
     children.push(child);
     child.stdout!.on("data", (chunk) => (output += chunk));
     child.stderr!.on("data", (chunk) => (output += chunk));
-    for (let attempt = 0; attempt < 150; attempt++) {
+    for (let attempt = 0; attempt < 600; attempt++) {
         if (child.exitCode !== null) throw new Error(`Server exited early:\n${output}`);
         try {
             if ((await fetch(`${origin}/api/v1/health`)).ok) return origin;

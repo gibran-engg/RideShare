@@ -7,7 +7,7 @@ const { router, add } = createModule();
 
 add(
     { method: "get", path: "/me/activity", summary: "My activity timeline", tags: ["History"], query: PageQuery, response: page(Activity) },
-    ({ user, query }) => toPage(activity.listFor(user.id, query), toActivity)
+    async ({ user, query }) => toPage(await activity.listFor(user.id, query), toActivity)
 );
 
 export default router;

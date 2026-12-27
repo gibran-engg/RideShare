@@ -1,13 +1,13 @@
 /**
  * Starts every service in one terminal:
- *   API (3000), Admin app (3002) and, in development, the dev OAuth provider (4000).
+ *   API (3000), Admin app (3002) and, in development, the dev OAuth provider (4000), all in one process
+ * (src/dev/all.ts) because the local database, PGlite, belongs to one process at a time.
  * The web app is started separately: cd ../frontend && npm run dev
  */
 import path from "node:path";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import config from "../src/config.ts";
-import * as db from "../src/db/index.ts";
 
 const root = path.join(import.meta.dirname, "..");
 
@@ -17,17 +17,7 @@ interface Service {
     script: string;
 }
 
-// Apply migrations once before the apps start using the shared database file.
-db.open();
-db.close();
-
-const services: Service[] = [
-    { name: "api", color: 36, script: "src/api/main.ts" },
-    { name: "admin", color: 35, script: "src/admin/server.ts" }
-];
-if (config.oauth.mock.enabled) {
-    services.push({ name: "oauth", color: 32, script: "src/dev/mock-oauth.ts" });
-}
+const services: Service[] = [{ name: "dev", color: 36, script: "src/dev/all.ts" }];
 
 const children: ChildProcess[] = [];
 let shuttingDown = false;
@@ -81,7 +71,13 @@ setTimeout(() => {
     API               ${config.urls.api}   (docs: ${config.urls.api}/docs)
     Admin app         ${config.urls.admin}
     ${config.oauth.mock.enabled ? `Dev OAuth         ${config.urls.mockOAuth}` : ""}
-  Sign-in: ${config.identity.provider === "auth0" ? `Auth0 (${config.identity.issuer})` : "Dev sign-in (set AUTH0_* in .env for Auth0)"}
+  Sign-in: ${
+      config.identity.provider === "supabase"
+          ? `Supabase (${config.identity.issuer})`
+          : config.identity.provider === "auth0"
+            ? `Auth0 (${config.identity.issuer})`
+            : "Dev sign-in (set AUTH_PROVIDER=supabase and SUPABASE_* in .env, or AUTH0_*)"
+  }
   Web app: cd ../frontend && npm run dev, then open ${config.urls.web}
 `);
 }, 800);

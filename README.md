@@ -7,13 +7,13 @@ A ride-hailing app for Indian cities: riders book bikes, autos and cars; drivers
 | Part | Folder | What it is |
 |---|---|---|
 | **Web app** | `frontend/` | React + Vite, phone-width. Rider and driver screens, Ola Maps |
-| **API + admin** | `backend/` | TypeScript (Node runs it directly), Express, SQLite, Auth0 JWTs, WebSocket live updates. Admin website and a dev sign-in for testing |
+| **API + admin** | `backend/` | TypeScript (Node runs it directly), Express, Postgres, JWTs from Supabase or Auth0, WebSocket live updates. Admin website and a dev sign-in for testing |
 
 Why things are built the way they are: [`docs/decision.md`](docs/decision.md). How it holds up (failure table, load numbers, what to change at what size): [`docs/system-design.md`](docs/system-design.md). Running and rolling it back: [`docs/deploy.md`](docs/deploy.md).
 
 ## Features
 
-- **Sign-in with Auth0**: Google, or email + password (sign up included). Riders and drivers each sign in in their own browser tab.
+- **Sign-in with Supabase** (or Auth0): Google, or email + password with an emailed 6-digit code (sign up included). Apple is a placeholder until there is a paid Apple Developer account. Riders and drivers each sign in in their own browser tab.
 - **Onboarding**: name and phone with an SMS code. Drivers also give their licence number and expiry, vehicle make, model, year, colour and registration number, and insurance expiry, and upload licence, RC and insurance. An admin approves them before they can go online.
 - **Booking**: locate-me fills the pickup; search places (Ola Maps) or tap Home/Work; see the route, fares and ETAs for bike, auto and car, and the online cabs nearby.
 - **Pricing segments** (India time, fixed at booking): normal ×1, **peak** 8-11 am and 5-8 pm ×1.5, **late night** 12-5 am ×1.3. Each fare shows its breakdown.
@@ -59,7 +59,7 @@ Use one browser tab for the rider and another for the driver. If the browser can
 
 ### Keys (`.env` files)
 
-- `backend/.env`: `OLA_MAPS_API_KEY` (from Krutrim **Maps Credentials**), and `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_APP_CLIENT_ID` (+ admin client) for real Auth0 sign-in. See `backend/.env.example` and [`docs/auth0-setup.md`](docs/auth0-setup.md). In your Auth0 application, add `http://localhost:5173/auth` to **Allowed Callback URLs** and `http://localhost:5173` to **Allowed Web Origins**, and enable the Google connection.
+- `backend/.env`: `OLA_MAPS_API_KEY` (from Krutrim **Maps Credentials**), and `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_APP_CLIENT_ID` (+ admin client) for real Auth0 sign-in. See `backend/.env.example` and [`docs/auth0-setup.md`](docs/auth0-setup.md). To sign in with Supabase instead (our own login screens, Google, emailed codes), follow [`docs/supabase-setup.md`](docs/supabase-setup.md) and set `AUTH_PROVIDER=supabase`. In your Auth0 application, add `http://localhost:5173/auth` to **Allowed Callback URLs** and `http://localhost:5173` to **Allowed Web Origins**, and enable the Google connection.
 - `frontend/.env`: `VITE_OLA_MAPS_API_KEY` for the map tiles. Without Ola, search, routes and tiles fall back to OpenStreetMap.
 
 ## Deploy
@@ -76,13 +76,13 @@ Then open http://localhost:3000 (admin console at `/admin`).
 
 ## Security and known limits
 
-Built in: Auth0 sign-in with PKCE, RS256 JWTs checked against the issuer and audience, role checks on every route, CSRF protection on the admin site, signed payment webhooks, upload content checks, per-route rate limits, a CSP and other security headers on the web app, and a dependency audit in CI.
+Built in: Supabase or Auth0 sign-in with PKCE, RS256/ES256 JWTs checked against the issuer and audience, role checks on every route, CSRF protection on the admin site, signed payment webhooks, upload content checks, per-route rate limits, a CSP and other security headers on the web app, and a dependency audit in CI.
 
 Not production-ready yet, on purpose, and worth knowing:
 
 - **Payments:** card and UPI use a test-mode provider, so a real deployment accepts cash only. A real gateway (Razorpay) is the next step.
 - **SMS:** phone codes are logged, not sent, until an SMS provider (Twilio, MSG91) is added. In a real deployment the codes are hidden from the logs and the database.
-- **Storage:** data lives in SQLite and uploads on local disk, so run one instance and use a persistent disk. Render's free tier wipes both on every deploy. Documents and phone numbers are not encrypted at rest and there is no data-deletion flow yet.
+- **Storage:** data lives in Postgres (Supabase, via `DATABASE_URL`; without it the app runs PGlite, a Postgres inside the process, for development and the fake-data demo). Uploads are on local disk, so run one instance and use a persistent disk for them. Render's free tier wipes the disk (uploads and the PGlite demo data) on every deploy. Documents and phone numbers are not encrypted at rest and there is no data-deletion flow yet.
 - **Demo mode** lets anyone sign in as anyone (admin included). It refuses to start on a database that has non-`@example.test` accounts.
 
 ## Checks

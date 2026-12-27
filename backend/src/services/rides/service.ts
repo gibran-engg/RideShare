@@ -139,19 +139,19 @@ async function computeEstimate(pickupInput: LocationInput | null | undefined, dr
 }
 
 /** A ride the given user is part of, or 404 (never reveal other people's rides). */
-export function getForParticipant(rideId: number, userId: number): RideRow {
-    const ride = repo.get(rideId);
+export async function getForParticipant(rideId: number, userId: number): Promise<RideRow> {
+    const ride = await repo.get(rideId);
     if (!ride || (ride.rider_id !== userId && ride.driver_id !== userId)) {
         throw new AppError("RIDE_NOT_FOUND", "Ride not found.");
     }
     return ride;
 }
 
-export function activeForRider(riderId: number): RideRow | null {
+export function activeForRider(riderId: number): Promise<RideRow | null> {
     return repo.activeFor("rider_id", riderId);
 }
 
-export function activeForDriver(driverId: number): RideRow | null {
+export function activeForDriver(driverId: number): Promise<RideRow | null> {
     return repo.activeFor("driver_id", driverId);
 }
 
@@ -164,12 +164,12 @@ function ref(ride: RideRow, actorId: number | null) {
  * lock on the version that was read, so two concurrent requests can't both succeed.
  */
 type RideSet = Parameters<typeof repo.transition>[3];
-function move(ride: RideRow, to: RideStatus, actor: RideActor, set: RideSet = {}): RideRow {
+async function move(ride: RideRow, to: RideStatus, actor: RideActor, set: RideSet = {}): Promise<RideRow> {
     assertTransition(ride.status, to, actor);
-    if (!repo.transition(ride.id, ride.version, to, set)) {
+    if (!(await repo.transition(ride.id, ride.version, to, set))) {
         throw new AppError("RIDE_STATE_CONFLICT", "This ride was just updated. Refresh and try again.");
     }
-    return repo.get(ride.id)!;
+    return (await repo.get(ride.id))!;
 }
 
 export interface RideRequest {
@@ -194,37 +194,42 @@ export async function request(riderId: number, input: RideRequest): Promise<Ride
     const quote = takeQuote(input.quoteId, riderId, pickup, drop) ?? (await computeEstimate(pickup, drop, new Date()));
     const option = quote.options.find((item) => item.type === input.vehicleType)!;
 
-    const rideId = db.transaction(() => {
-        if (repo.activeFor("rider_id", riderId)) throw new AppError("ACTIVE_RIDE_EXISTS", "You already have a ride in progress.");
-        return repo.insert({
-            riderId,
-            pickup,
-            drop,
-            vehicleType: input.vehicleType,
-            distanceKm: option.distanceKm,
-            durationMin: option.durationMin,
-            fare: option.fare,
-            pricingSegment: option.breakdown.segment,
-            fareMultiplier: option.breakdown.multiplier,
-            fareBase: option.breakdown.base,
-            fareDistance: option.breakdown.distanceCharge,
-            fareTime: option.breakdown.timeCharge,
-            routeGeometry: quote.route.geometry,
-            paymentMethod
+    const rideId = await db
+        .transaction(async () => {
+            if (await repo.activeFor("rider_id", riderId)) throw new AppError("ACTIVE_RIDE_EXISTS", "You already have a ride in progress.");
+            return repo.insert({
+                riderId,
+                pickup,
+                drop,
+                vehicleType: input.vehicleType,
+                distanceKm: option.distanceKm,
+                durationMin: option.durationMin,
+                fare: option.fare,
+                pricingSegment: option.breakdown.segment,
+                fareMultiplier: option.breakdown.multiplier,
+                fareBase: option.breakdown.base,
+                fareDistance: option.breakdown.distanceCharge,
+                fareTime: option.breakdown.timeCharge,
+                routeGeometry: quote.route.geometry,
+                paymentMethod
+            });
+        })
+        // Two requests at once from the same rider: the database's one-active-ride rule refuses the second.
+        .catch((err) => {
+            if (db.isUniqueViolation(err)) throw new AppError("ACTIVE_RIDE_EXISTS", "You already have a ride in progress.");
+            throw err;
         });
-    });
 
-    const ride = repo.get(rideId)!;
-    bus.emit("ride.requested", { ...ref(ride, riderId), fare: ride.fare, paymentMethod });
+    const ride = (await repo.get(rideId))!;
+    await bus.emit("ride.requested", { ...ref(ride, riderId), fare: ride.fare, paymentMethod });
     return ride;
 }
 
 /** Requested rides a driver could take: same vehicle type, pickup nearby, nearest first. */
-export function openRequestsFor(driver: DriverRow | null): RideRow[] {
+export async function openRequestsFor(driver: DriverRow | null): Promise<RideRow[]> {
     if (!driver || !driver.is_online || driver.lat == null || driver.lng == null) return [];
     const here = { lat: driver.lat, lng: driver.lng };
-    return repo
-        .requestedOfType(driver.vehicle_type)
+    return (await repo.requestedOfType(driver.vehicle_type))
         .map((ride) => ({
             ...ride,
             pickup_distance_km: Math.round(geo.haversineKm(here, { lat: ride.pickup_lat, lng: ride.pickup_lng }) * 10) / 10
@@ -233,53 +238,59 @@ export function openRequestsFor(driver: DriverRow | null): RideRow[] {
         .sort((a, b) => a.pickup_distance_km - b.pickup_distance_km);
 }
 
-export function accept(rideId: number, driverId: number): RideRow {
-    const driver = drivers.requireApproved(driverId);
+export async function accept(rideId: number, driverId: number): Promise<RideRow> {
+    const driver = await drivers.requireApproved(driverId);
     if (!driver.is_online) throw new AppError("BAD_REQUEST", "Go online to accept rides.");
 
-    const ride = db.transaction(() => {
-        if (repo.activeFor("driver_id", driverId)) throw new AppError("ACTIVE_RIDE_EXISTS", "Finish your current ride first.");
-        const current = repo.get(rideId);
-        if (!current || current.status !== "requested" || current.vehicle_type !== driver.vehicle_type) {
-            throw new AppError("RIDE_UNAVAILABLE", "Sorry, this ride is no longer available.");
-        }
-        try {
-            return move(current, "accepted", "driver", { driver_id: driverId });
-        } catch (err) {
-            // Another driver got there first.
-            if (err instanceof AppError && err.code === "RIDE_STATE_CONFLICT") {
+    const ride = await db
+        .transaction(async () => {
+            if (await repo.activeFor("driver_id", driverId)) throw new AppError("ACTIVE_RIDE_EXISTS", "Finish your current ride first.");
+            const current = await repo.get(rideId);
+            if (!current || current.status !== "requested" || current.vehicle_type !== driver.vehicle_type) {
                 throw new AppError("RIDE_UNAVAILABLE", "Sorry, this ride is no longer available.");
             }
+            try {
+                return await move(current, "accepted", "driver", { driver_id: driverId });
+            } catch (err) {
+                // Another driver got there first.
+                if (err instanceof AppError && err.code === "RIDE_STATE_CONFLICT") {
+                    throw new AppError("RIDE_UNAVAILABLE", "Sorry, this ride is no longer available.");
+                }
+                throw err;
+            }
+        })
+        // The same driver accepting two rides at once: the database's one-active-ride rule refuses the second.
+        .catch((err) => {
+            if (db.isUniqueViolation(err)) throw new AppError("ACTIVE_RIDE_EXISTS", "Finish your current ride first.");
             throw err;
-        }
-    });
+        });
 
-    sms.send({
+    await sms.send({
         userId: ride.rider_id,
         phone: ride.rider_phone,
         message: `${ride.driver_name} is on the way in a ${[ride.vehicle_color, ride.vehicle_make, ride.vehicle_model].filter(Boolean).join(" ")} (${ride.vehicle_plate}). You'll get your trip OTP when they arrive.`
     });
-    bus.emit("ride.accepted", ref(ride, driverId));
+    await bus.emit("ride.accepted", ref(ride, driverId));
     return ride;
 }
 
-function driversRide(rideId: number, driverId: number): RideRow {
-    const ride = getForParticipant(rideId, driverId);
+async function driversRide(rideId: number, driverId: number): Promise<RideRow> {
+    const ride = await getForParticipant(rideId, driverId);
     if (ride.driver_id !== driverId) throw new AppError("RIDE_NOT_FOUND", "Ride not found.");
     return ride;
 }
 
 /** A fresh 4-digit trip OTP for a ride whose driver has arrived, valid for OTP_TTL_MS. Only the rider sees it. */
-function issueOtp(ride: RideRow, actorId: number): RideRow {
+async function issueOtp(ride: RideRow, actorId: number): Promise<RideRow> {
     const otp = crypto.randomInt(0, 10_000).toString().padStart(4, "0");
-    repo.setOtp(ride.id, otp, Date.now() + OTP_TTL_MS);
-    const updated = repo.get(ride.id)!;
-    sms.send({
+    await repo.setOtp(ride.id, otp, Date.now() + OTP_TTL_MS);
+    const updated = (await repo.get(ride.id))!;
+    await sms.send({
         userId: ride.rider_id,
         phone: ride.rider_phone,
         message: `Your RideShare trip OTP is ${otp}. Share it with your driver (${ride.vehicle_plate}) to start the trip. It expires in 15 minutes.`
     });
-    bus.emit("ride.otp_issued", ref(updated, actorId));
+    await bus.emit("ride.otp_issued", ref(updated, actorId));
     return updated;
 }
 
@@ -287,64 +298,64 @@ export function otpExpired(ride: RideRow, now = Date.now()): boolean {
     return !ride.otp || ride.otp_expires_at == null || ride.otp_expires_at <= now;
 }
 
-export function arrive(rideId: number, driverId: number): RideRow {
-    const arrived = move(driversRide(rideId, driverId), "arrived", "driver");
-    sms.send({
+export async function arrive(rideId: number, driverId: number): Promise<RideRow> {
+    const arrived = await move(await driversRide(rideId, driverId), "arrived", "driver");
+    await sms.send({
         userId: arrived.rider_id,
         phone: arrived.rider_phone,
         message: `Your driver ${arrived.driver_name} has arrived at ${arrived.pickup_name} (${arrived.vehicle_plate}).`
     });
-    bus.emit("ride.arrived", ref(arrived, driverId));
+    await bus.emit("ride.arrived", ref(arrived, driverId));
     // The OTP is created now, not at booking, so it can't be shared or guessed before the driver is there.
     return issueOtp(arrived, driverId);
 }
 
 /** The rider asks for a new code (the old one expired, or they want a fresh one). */
-export function refreshOtp(rideId: number, riderId: number): RideRow {
-    const ride = getForParticipant(rideId, riderId);
+export async function refreshOtp(rideId: number, riderId: number): Promise<RideRow> {
+    const ride = await getForParticipant(rideId, riderId);
     if (ride.rider_id !== riderId) throw new AppError("RIDE_NOT_FOUND", "Ride not found.");
     if (ride.status !== "arrived") throw new AppError("RIDE_STATE_CONFLICT", "You'll get an OTP when your driver arrives.");
     return issueOtp(ride, riderId);
 }
 
-export function start(rideId: number, driverId: number, otp: unknown): RideRow {
-    const current = driversRide(rideId, driverId);
+export async function start(rideId: number, driverId: number, otp: unknown): Promise<RideRow> {
+    const current = await driversRide(rideId, driverId);
     if (current.status !== "arrived") throw new AppError("RIDE_STATE_CONFLICT", 'Tap "I\'ve arrived" first; the rider gets the OTP then.');
     if (otpExpired(current)) {
         throw new AppError("OTP_EXPIRED", 'The rider\'s OTP expired. Ask them to tap "New code" in their app.');
     }
     const given = String(otp ?? "").trim();
     if (!/^\d{4}$/.test(given) || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(current.otp))) {
-        if (repo.countOtpAttempt(current.id) >= MAX_OTP_ATTEMPTS) {
-            issueOtp(current, driverId);
+        if ((await repo.countOtpAttempt(current.id)) >= MAX_OTP_ATTEMPTS) {
+            await issueOtp(current, driverId);
             throw new AppError("OTP_INVALID", "Too many wrong tries. The rider has been sent a new code; ask them for it.");
         }
         throw new AppError("OTP_INVALID", "That OTP doesn't match. Ask the rider for the 4-digit code in their app.");
     }
-    const ride = move(current, "in_progress", "driver", { otp: "", otp_expires_at: null });
-    bus.emit("ride.started", ref(ride, driverId));
+    const ride = await move(current, "in_progress", "driver", { otp: "", otp_expires_at: null });
+    await bus.emit("ride.started", ref(ride, driverId));
     return ride;
 }
 
-export function complete(rideId: number, driverId: number): RideRow {
-    const ride = db.transaction(() => {
-        const done = move(driversRide(rideId, driverId), "completed", "driver");
+export async function complete(rideId: number, driverId: number): Promise<RideRow> {
+    const ride = await db.transaction(async () => {
+        const done = await move(await driversRide(rideId, driverId), "completed", "driver");
         // Cash is collected by the driver now; card/UPI waits for the rider to pay.
-        payments.openForCompletedRide(done);
-        return repo.get(done.id)!;
+        await payments.openForCompletedRide(done);
+        return (await repo.get(done.id))!;
     });
-    sms.send({
+    await sms.send({
         userId: ride.rider_id,
         phone: ride.rider_phone,
         message: `Trip completed: ${ride.pickup_name} to ${ride.drop_name}. Fare Rs ${ride.fare}. Thanks for riding with RideShare!`
     });
-    bus.emit("ride.completed", { ...ref(ride, driverId), fare: ride.fare });
+    await bus.emit("ride.completed", { ...ref(ride, driverId), fare: ride.fare });
     return ride;
 }
 
 /** Puts an accepted ride back in the queue for another driver; its wait for a driver starts again from now. */
-function release(ride: RideRow, by: "driver" | "system", actorId: number | null, message: string): RideRow {
-    const released = move(ride, "requested", by, {
+async function release(ride: RideRow, by: "driver" | "system", actorId: number | null, message: string): Promise<RideRow> {
+    const released = await move(ride, "requested", by, {
         driver_id: null,
         accepted_at: null,
         arrived_at: null,
@@ -352,17 +363,17 @@ function release(ride: RideRow, by: "driver" | "system", actorId: number | null,
         otp_expires_at: null,
         requested_at: new Date().toISOString().slice(0, 19).replace("T", " ")
     });
-    sms.send({ userId: ride.rider_id, phone: ride.rider_phone, message });
-    bus.emit("ride.released", { ...ref(released, actorId), previousDriverId: ride.driver_id! });
+    await sms.send({ userId: ride.rider_id, phone: ride.rider_phone, message });
+    await bus.emit("ride.released", { ...ref(released, actorId), previousDriverId: ride.driver_id! });
     return released;
 }
 
 /** The driver stopped reporting a position, so their accepted ride goes back to the queue. Returns false if it already changed. */
-export function releaseFromLostDriver(rideId: number): boolean {
-    const ride = repo.get(rideId);
+export async function releaseFromLostDriver(rideId: number): Promise<boolean> {
+    const ride = await repo.get(rideId);
     if (!ride || !ride.driver_id || (ride.status !== "accepted" && ride.status !== "arrived")) return false;
     try {
-        release(ride, "system", null, "We lost contact with your driver. We're finding you another driver.");
+        await release(ride, "system", null, "We lost contact with your driver. We're finding you another driver.");
         return true;
     } catch (err) {
         if (err instanceof AppError && err.code === "RIDE_STATE_CONFLICT") return false;
@@ -371,21 +382,21 @@ export function releaseFromLostDriver(rideId: number): boolean {
 }
 
 /** Requests that waited longer than the limit for a driver are cancelled, so riders aren't left waiting forever. */
-export function expireUnansweredRequests(): number {
+export async function expireUnansweredRequests(): Promise<number> {
     let expired = 0;
-    for (const ride of repo.requestsWaitingLongerThan(config.dispatch.requestTtlSeconds)) {
+    for (const ride of await repo.requestsWaitingLongerThan(config.dispatch.requestTtlSeconds)) {
         try {
-            const cancelled = move(ride, "cancelled", "system", {
+            const cancelled = await move(ride, "cancelled", "system", {
                 cancelled_by: "system",
                 cancel_reason: "No drivers available",
                 cancellation_fee: 0
             });
-            sms.send({
+            await sms.send({
                 userId: ride.rider_id,
                 phone: ride.rider_phone,
                 message: "Sorry, no driver was available for your ride. Please try again in a few minutes."
             });
-            bus.emit("ride.cancelled", { ...ref(cancelled, null), by: "system", reason: "No drivers available", fee: 0 });
+            await bus.emit("ride.cancelled", { ...ref(cancelled, null), by: "system", reason: "No drivers available", fee: 0 });
             expired++;
         } catch (err) {
             // A driver accepted it, or the rider cancelled, at the same moment.
@@ -399,8 +410,11 @@ export function expireUnansweredRequests(): number {
  * Riders can cancel until the trip starts. A driver cancelling releases the ride back to the
  * queue for another driver. Admins can cancel any unfinished ride.
  */
-export function cancel(rideId: number, { by, userId, reason = null }: { by: RideActor; userId: number; reason?: string | null }): RideRow {
-    const ride = repo.get(rideId);
+export async function cancel(
+    rideId: number,
+    { by, userId, reason = null }: { by: RideActor; userId: number; reason?: string | null }
+): Promise<RideRow> {
+    const ride = await repo.get(rideId);
     if (!ride) throw new AppError("RIDE_NOT_FOUND", "Ride not found.");
     if (by === "rider" && ride.rider_id !== userId) throw new AppError("RIDE_NOT_FOUND", "Ride not found.");
     if (by === "driver" && ride.driver_id !== userId) throw new AppError("RIDE_STATE_CONFLICT", "This ride can no longer be cancelled.");
@@ -408,12 +422,12 @@ export function cancel(rideId: number, { by, userId, reason = null }: { by: Ride
     if (by === "driver") {
         if (ride.status !== "accepted" && ride.status !== "arrived")
             throw new AppError("RIDE_STATE_CONFLICT", "This ride can no longer be cancelled.");
-        return release(ride, "driver", userId, "Your driver had to cancel. We're finding you another driver.");
+        return await release(ride, "driver", userId, "Your driver had to cancel. We're finding you another driver.");
     }
 
     // A rider who cancels after the driver has arrived pays a small fee to the driver.
     const fee = by === "rider" && ride.status === "arrived" ? CANCELLATION_FEE : 0;
-    const cancelled = move(ride, "cancelled", by, {
+    const cancelled = await move(ride, "cancelled", by, {
         cancelled_by: by,
         cancel_reason: reason,
         cancellation_fee: fee,
@@ -421,13 +435,17 @@ export function cancel(rideId: number, { by, userId, reason = null }: { by: Ride
         otp_expires_at: null
     });
     if (by === "admin") {
-        audit.log(userId, "ride.cancel", "ride", rideId, { reason });
-        sms.send({ userId: ride.rider_id, phone: ride.rider_phone, message: `Your ride #${rideId} was cancelled by RideShare support.` });
+        await audit.log(userId, "ride.cancel", "ride", rideId, { reason });
+        await sms.send({
+            userId: ride.rider_id,
+            phone: ride.rider_phone,
+            message: `Your ride #${rideId} was cancelled by RideShare support.`
+        });
     }
     if (ride.driver_id) {
-        sms.send({ userId: ride.driver_id, phone: ride.driver_phone, message: `Ride #${rideId} was cancelled.` });
+        await sms.send({ userId: ride.driver_id, phone: ride.driver_phone, message: `Ride #${rideId} was cancelled.` });
     }
-    bus.emit("ride.cancelled", { ...ref(cancelled, userId), by, reason, fee });
+    await bus.emit("ride.cancelled", { ...ref(cancelled, userId), by, reason, fee });
     return cancelled;
 }
 
@@ -435,39 +453,39 @@ export function cancel(rideId: number, { by, userId, reason = null }: { by: Ride
  * SOS from the rider or driver during a ride: recorded on the ride (admins see it), logged, and
  * support is alerted. The app also offers to call the emergency number 112.
  */
-export function sos(rideId: number, userId: number): RideRow {
-    const ride = getForParticipant(rideId, userId);
+export async function sos(rideId: number, userId: number): Promise<RideRow> {
+    const ride = await getForParticipant(rideId, userId);
     if (!isActive(ride.status) || ride.status === "requested") throw new AppError("RIDE_STATE_CONFLICT", "SOS is available during a ride.");
-    repo.markSos(ride.id);
+    await repo.markSos(ride.id);
     const who =
         ride.rider_id === userId ? `rider ${ride.rider_name} (${ride.rider_phone})` : `driver ${ride.driver_name} (${ride.driver_phone})`;
-    sms.send({
+    await sms.send({
         userId: null,
         phone: "support",
         message: `SOS on ride #${ride.id} from ${who}. Driver location: ${ride.driver_lat}, ${ride.driver_lng}. Vehicle ${ride.vehicle_plate}.`
     });
-    audit.log(userId, "ride.sos", "ride", ride.id);
-    const updated = repo.get(ride.id)!;
-    bus.emit("ride.sos", ref(updated, userId));
+    await audit.log(userId, "ride.sos", "ride", ride.id);
+    const updated = (await repo.get(ride.id))!;
+    await bus.emit("ride.sos", ref(updated, userId));
     return updated;
 }
 
 const SHARE_GRACE_MS = 60 * 60 * 1000;
 
 /** A link the rider can send to family or friends to follow the trip live (no sign-in needed). */
-export function shareLink(rideId: number, riderId: number): string {
-    const ride = getForParticipant(rideId, riderId);
+export async function shareLink(rideId: number, riderId: number): Promise<string> {
+    const ride = await getForParticipant(rideId, riderId);
     if (ride.rider_id !== riderId) throw new AppError("RIDE_NOT_FOUND", "Ride not found.");
     if (!isActive(ride.status)) throw new AppError("RIDE_STATE_CONFLICT", "Only an ongoing ride can be shared.");
-    repo.setShareToken(ride.id, crypto.randomBytes(18).toString("base64url"));
-    const token = repo.get(ride.id)!.share_token!;
-    bus.emit("ride.shared", ref(ride, riderId));
+    await repo.setShareToken(ride.id, crypto.randomBytes(18).toString("base64url"));
+    const token = (await repo.get(ride.id))!.share_token!;
+    await bus.emit("ride.shared", ref(ride, riderId));
     return `${config.urls.web}/track/${token}`;
 }
 
 /** What a shared link shows: the trip and the driver's live position, never phone numbers or the OTP. */
-export function sharedRide(token: string) {
-    const ride = token ? repo.getByShareToken(token) : null;
+export async function sharedRide(token: string) {
+    const ride = token ? await repo.getByShareToken(token) : null;
     if (!ride) throw new AppError("RIDE_NOT_FOUND", "This trip link isn't valid.");
     const active = isActive(ride.status);
     // A link stops working an hour after the trip ends, so old links don't keep exposing who drove whom where.
@@ -495,7 +513,7 @@ export function sharedRide(token: string) {
 }
 
 /** Rides a rider took (role rider) or trips a driver made (role driver), newest first. */
-export function historyFor(userId: number, role: Role | null, page: PageQuery = {}): Page<RideRow> {
+export function historyFor(userId: number, role: Role | null, page: PageQuery = {}): Promise<Page<RideRow>> {
     return repo.historyFor(role === "driver" ? "driver_id" : "rider_id", userId, page);
 }
 
@@ -504,27 +522,22 @@ export function historyFor(userId: number, role: Role | null, page: PageQuery = 
  * compares it periodically, which also picks up changes made by other processes (an admin
  * approving a driver) and the driver's moving position.
  */
-export function fingerprint(userId: number): string {
-    const own = repo.versionSum(userId);
+export async function fingerprint(userId: number): Promise<string> {
+    const own = await repo.versionSum(userId);
     const parts: unknown[] = [own.n, own.v];
 
     // A rider with an active ride also follows the driver's position.
-    const active = activeForRider(userId);
+    const active = await activeForRider(userId);
     if (active && active.driver_id) parts.push(active.driver_lat, active.driver_lng);
     // New chat messages on the user's current ride.
-    const current = active || activeForDriver(userId);
-    if (current) parts.push(chat.lastId(current.id));
+    const current = active || (await activeForDriver(userId));
+    if (current) parts.push(await chat.lastId(current.id));
 
-    const driver = drivers.get(userId);
+    const driver = await drivers.get(userId);
     if (driver) {
         parts.push(driver.verification_status, driver.is_online);
-        if (driver.is_online)
-            parts.push(
-                openRequestsFor(driver)
-                    .map((ride) => ride.id)
-                    .join(".")
-            );
+        if (driver.is_online) parts.push((await openRequestsFor(driver)).map((ride) => ride.id).join("."));
     }
-    parts.push(usersRepo.getById(userId)?.status);
+    parts.push((await usersRepo.getById(userId))?.status);
     return parts.join("|");
 }
