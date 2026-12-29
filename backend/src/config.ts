@@ -158,8 +158,15 @@ const config = {
         poolSize: Number(env.DATABASE_POOL_SIZE) || 10,
         /** Optional: keep every table in this schema instead of `public` (for trying the app on a shared database without touching it). */
         schema: /^[a-z_][a-z0-9_]{0,40}$/.test(env.DATABASE_SCHEMA || "") ? (env.DATABASE_SCHEMA as string) : "",
-        /** Remote servers are reached over TLS; set DATABASE_SSL_VERIFY=true to also check the server's certificate chain. */
-        sslVerify: env.DATABASE_SSL_VERIFY === "true"
+        /**
+         * Remote servers are reached over TLS and their certificate is checked, unless DATABASE_SSL_VERIFY=false.
+         * Supabase's own root certificate ships in certs/; DATABASE_SSL_CA adds another authority's PEM file.
+         */
+        sslVerify: env.DATABASE_SSL_VERIFY !== "false",
+        sslCaFiles: [
+            path.resolve(ROOT_DIR, "certs/supabase-root-2021-ca.crt"),
+            ...(env.DATABASE_SSL_CA ? [path.resolve(ROOT_DIR, env.DATABASE_SSL_CA)] : [])
+        ]
     },
     uploadDir: path.resolve(ROOT_DIR, env.UPLOAD_DIR || "data/uploads"),
     documents: {

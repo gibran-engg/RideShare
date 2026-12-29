@@ -119,3 +119,18 @@ For anything real, set `DATABASE_URL` to a Postgres that survives restarts (Supa
 What the demo shows an interviewer: Auth0 (hosted login, Google, Authorization Code + PKCE), RS256 JWTs verified against the tenant's JWKS, a roles claim set by an Auth0 Action, the same role deciding what the API allows (rider token on a driver route returns 403) and who may open the admin console.
 
 Things to know: a missing or wrong `AUTH0_*` value makes the demo fall back to the test picker (it does not break, but you would be back to fake logins, so check step 3). Anyone can sign up through Auth0 on a public demo and will see the fake data; their accounts are real rows, so the "fake accounts only" safety check applies to the test picker only. Render's free plan sleeps after 15 minutes (about a minute to wake): open the site before an interview. Auth0's free tier has a monthly active-user limit, which a demo will not reach.
+
+## The database connection is verified
+
+The connection to Supabase is encrypted and its certificate is checked, so nobody on the network can pose as the database and
+read the password or the data. Supabase signs its certificates with its own authority, which Node does not know, so that
+authority's root certificate is kept in `backend/certs/supabase-root-2021-ca.crt` and trusted **in addition to** Node's own list.
+There is nothing to set on Render.
+
+- **It expires in April 2031.** Before then, download the new root from Supabase (Project Settings → Database → SSL
+  Configuration), replace the file, and update the fingerprint in `tests/unit/database-ssl.test.ts`. If connections suddenly fail with
+  "certificate has expired" or "self-signed certificate in certificate chain", this is the first place to look.
+- **To check the file yourself**, download Supabase's certificate and compare its SHA-256 fingerprint with the one the test
+  pins (`80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`).
+- `DATABASE_SSL_VERIFY=false` turns the check off. It exists for debugging, and it makes the connection open to impersonation.
+- A different database host with its own authority: save its root certificate as a PEM file and set `DATABASE_SSL_CA` to its path.

@@ -150,3 +150,29 @@ await test("an unreadable photo is refused and nothing is stored for it", async 
     await assert.rejects(() => intake.process(d.id, { license: { bytes: fake, mimetype: "image/jpeg" } }, d.claims), /could not be read/);
     assert.equal(store.files.size, before);
 });
+
+await test("an application that will be refused is refused before any file is stored", async () => {
+    const d = await makeDriver();
+    const details = {
+        licenseNumber: d.claims.licenseNumber,
+        vehicleType: "car" as const,
+        vehicleMake: "Tata",
+        vehicleModel: "Nexon",
+        vehiclePlate: d.claims.vehiclePlate,
+        vehicleYear: 2022
+    };
+    await assert.rejects(
+        () => drivers.canSubmit(d.id, { ...details, licenseExpiry: "2020-01-01", insuranceExpiry: "2099-01-01" }),
+        /licence has expired/
+    );
+    await assert.rejects(
+        () => drivers.canSubmit(d.id, { ...details, licenseExpiry: "2099-01-01", insuranceExpiry: "2020-01-01" }),
+        /insurance has expired/
+    );
+    await drivers.canSubmit(d.id, { ...details, licenseExpiry: "2099-01-01", insuranceExpiry: "2099-01-01" });
+    await db.run("UPDATE drivers SET verification_status = 'approved' WHERE user_id = ?", d.id);
+    await assert.rejects(
+        () => drivers.canSubmit(d.id, { ...details, licenseExpiry: "2099-01-01", insuranceExpiry: "2099-01-01" }),
+        /already approved/
+    );
+});

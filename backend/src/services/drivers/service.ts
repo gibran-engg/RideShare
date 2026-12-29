@@ -19,9 +19,7 @@ function indiaToday(): string {
 
 type Uploads = { licenseDoc?: string | null; rcDoc?: string | null; insuranceDoc?: string | null };
 
-/** Create or resubmit a driver's licence, vehicle, insurance and documents for verification. */
-export async function submit(userId: number, data: DriverSubmission, docs: Uploads): Promise<DriverRow> {
-    const existing = await repo.get(userId);
+function assertSubmittable(existing: DriverRow | null, data: DriverSubmission): void {
     if (existing && existing.verification_status === "approved") {
         throw new AppError("CONFLICT", "Your driver profile is already approved.");
     }
@@ -29,6 +27,17 @@ export async function submit(userId: number, data: DriverSubmission, docs: Uploa
     if (data.insuranceExpiry <= indiaToday()) {
         throw new AppError("VALIDATION_FAILED", "Your vehicle insurance has expired. Renew it first.");
     }
+}
+
+/** The same refusals as `submit`, without saving anything: so uploaded files are not stored for an application that will be turned down. */
+export async function canSubmit(userId: number, data: DriverSubmission): Promise<void> {
+    assertSubmittable(await repo.get(userId), data);
+}
+
+/** Create or resubmit a driver's licence, vehicle, insurance and documents for verification. */
+export async function submit(userId: number, data: DriverSubmission, docs: Uploads): Promise<DriverRow> {
+    const existing = await repo.get(userId);
+    assertSubmittable(existing, data);
 
     const licenseDoc = docs.licenseDoc || existing?.license_doc;
     const rcDoc = docs.rcDoc || existing?.rc_doc;

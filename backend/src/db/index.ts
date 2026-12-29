@@ -4,6 +4,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import config from "../config.ts";
+import { sslOptions } from "./ssl.ts";
 
 /**
  * The database: Postgres, reached through one small async API.
@@ -62,7 +63,6 @@ function postgresEngine(url: string): Engine {
     // Counts and sums come back as numbers, not strings. Every id and timestamp here fits well within 2^53.
     pg.types.setTypeParser(20, (value) => Number(value));
     pg.types.setTypeParser(1700, (value) => Number(value));
-    const local = /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url);
     const schema = config.database.schema;
     // With a schema set (tests), each new connection finishes `SET search_path` before the pool hands it out. Doing it in a
     // pool "connect" listener instead left an unawaited query whose failure crashed the process.
@@ -87,7 +87,7 @@ function postgresEngine(url: string): Engine {
     const pool = new pg.Pool({
         connectionString: url,
         max: config.database.poolSize,
-        ssl: local ? undefined : { rejectUnauthorized: config.database.sslVerify },
+        ssl: sslOptions(url, { verify: config.database.sslVerify, extraCaFiles: config.database.sslCaFiles }),
         ...(schema ? { Client: SchemaClient as unknown as typeof pg.Client } : {})
     });
     // An idle connection dropped by the server must not crash the process; the pool replaces it.

@@ -36,6 +36,8 @@ add(
         if (config.phoneVerification && !user.phone_verified) throw new AppError("BAD_REQUEST", "Verify your phone number first.");
         const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
         const { licenseDoc: _l, rcDoc: _r, insuranceDoc: _i, ...data } = body;
+        // Refuse an application that can't be accepted (expired papers, already approved) before touching any file.
+        await drivers.canSubmit(user.id, data);
         // Every file is confirmed to be a real JPG, PNG or PDF before any is shrunk, checked or stored.
         const uploads = {
             license: validateUpload(files.licenseDoc?.[0], "The licence photo"),
